@@ -9,7 +9,9 @@ import (
 	"github.com/Martindeeepdark/go-common/trace/defs"
 
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
+	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -68,7 +70,17 @@ func Init(opts ...Option) (func(context.Context) error, error) {
 			return
 		}
 
+		// Jaeger groups spans by the resource's service.name, not the tracer scope.
+		res, err := resource.Merge(resource.Default(), resource.NewSchemaless(
+			attribute.String("service.name", cfg.serviceName),
+		))
+		if err != nil {
+			_ = exp.Shutdown(context.Background())
+			initErr = fmt.Errorf("trace: merge service resource: %w", err)
+			return
+		}
 		provider := sdktrace.NewTracerProvider(
+			sdktrace.WithResource(res),
 			sdktrace.WithBatcher(exp),
 		)
 		otel.SetTracerProvider(provider)
