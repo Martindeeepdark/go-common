@@ -14,7 +14,7 @@ import (
 func newTestTracer(t *testing.T) (*tracer, *tracetest.SpanRecorder) {
 	t.Helper()
 	rec := tracetest.NewSpanRecorder()
-	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.AlwaysSample()), sdktrace.WithSpanProcessor(rec))
 	return &tracer{
 		provider: provider,
 		tp:       provider.Tracer("test"),
@@ -126,8 +126,9 @@ func TestTracer_TraceID_SpanRecorded(t *testing.T) {
 	span.End()
 
 	require.NotEmpty(t, traceID)
-	assert.Len(t, rec.Ended(), 1)
-	assert.Equal(t, traceID, rec.Ended()[0].SpanContext().TraceID().String())
+	ended := rec.Ended()
+	require.Len(t, ended, 1)
+	assert.Equal(t, traceID, ended[0].SpanContext().TraceID().String())
 }
 
 func TestTracer_TraceID_DifferentSpans(t *testing.T) {
