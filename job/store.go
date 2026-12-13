@@ -309,7 +309,7 @@ func (s *Store) Snapshot(ctx context.Context, state string, offset int64) (Snaps
 	if !valid || offset < 0 {
 		return x, errors.New("invalid job filter")
 	}
-	ids := p.ZRevRangeByScore(ctx, s.index(state), &redis.ZRangeBy{Min: minScore, Max: "+inf", Offset: offset, Count: 100})
+	ids := p.ZRangeArgs(ctx, redis.ZRangeArgs{Key: s.index(state), ByScore: true, Rev: true, Start: "+inf", Stop: minScore, Offset: offset, Count: 100})
 	recent := p.LRange(ctx, s.prefix+"recent", 0, 499)
 	schedules := p.HGetAll(ctx, s.prefix+"schedules")
 	workers := p.ZRevRange(ctx, s.prefix+"workers", 0, 199)

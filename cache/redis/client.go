@@ -77,14 +77,6 @@ func (c *Client) Clear(ctx context.Context) error {
 	return c.rdb.FlushDB(ctx).Err()
 }
 
-func marshal(v interface{}) (string, error) {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
-}
-
 func unmarshal(s string, dest interface{}) error {
 	return json.Unmarshal([]byte(s), dest)
 }

@@ -290,10 +290,7 @@ func isIgnorableSyncError(err error) bool {
 		return true
 	}
 	msg := err.Error()
-	if strings.Contains(msg, "invalid argument") {
-		return true
-	}
-	return false
+	return strings.Contains(msg, "invalid argument")
 }
 
 // Helper functions for quick access

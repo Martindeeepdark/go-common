@@ -40,9 +40,8 @@ func (c *Client) ZRange(ctx context.Context, key string, start, stop int64, dest
 }
 
 func (c *Client) ZRangeByScore(ctx context.Context, key string, min, max float64, dest interface{}) error {
-	result, err := c.rdb.ZRangeByScore(ctx, key, &goredis.ZRangeBy{
-		Min: fmt.Sprintf("%f", min),
-		Max: fmt.Sprintf("%f", max),
+	result, err := c.rdb.ZRangeArgs(ctx, goredis.ZRangeArgs{
+		Key: key, ByScore: true, Start: min, Stop: max,
 	}).Result()
 	if err != nil {
 		return fmt.Errorf("cache zrangebyscore %s: %w", key, err)

@@ -1,6 +1,7 @@
 package twocache
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -27,7 +28,7 @@ func newBigCacheStore(shards, maxEntries int, ttl time.Duration) (*bigcacheStore
 		MaxEntrySize:       500,
 		Verbose:            false,
 	}
-	bc, err := bigcache.NewBigCache(config)
+	bc, err := bigcache.New(context.Background(), config)
 	if err != nil {
 		return nil, err
 	}

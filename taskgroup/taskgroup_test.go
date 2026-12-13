@@ -210,7 +210,7 @@ func TestErrors(t *testing.T) {
 			return errors.New("error2")
 		})
 
-		g.Wait()
+		assert.Error(t, g.Wait())
 
 		errs := g.Errors()
 		assert.Len(t, errs, 2)
@@ -226,7 +226,7 @@ func TestHasError(t *testing.T) {
 			return errors.New("error")
 		})
 
-		g.Wait()
+		assert.Error(t, g.Wait())
 		assert.True(t, g.HasError())
 	})
 
@@ -238,7 +238,7 @@ func TestHasError(t *testing.T) {
 			return nil
 		})
 
-		g.Wait()
+		assert.NoError(t, g.Wait())
 		assert.False(t, g.HasError())
 	})
 }

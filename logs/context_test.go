@@ -52,7 +52,8 @@ func TestTraceID_NoValue(t *testing.T) {
 }
 
 func TestTraceID_NilContext(t *testing.T) {
-	got := TraceID(nil)
+	var ctx context.Context
+	got := TraceID(ctx)
 	if got != "" {
 		t.Errorf("TraceID(nil) = %v, want empty string", got)
 	}

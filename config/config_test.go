@@ -327,15 +327,21 @@ func TestGlobalConfig(t *testing.T) {
 
 func TestLoadFromEnv(t *testing.T) {
 	cfg := New()
-	// LoadFromEnv is a no-op in current implementation
-	// This test just verifies it doesn't panic
-	assert.NotPanics(t, func() {
-		cfg.LoadFromEnv("PREFIX")
-	})
+	t.Setenv("JOBTEST_QUEUE", "a=b")
+	t.Setenv("JOBTEST2_OTHER", "ignored")
+	cfg.LoadFromEnv("JOBTEST")
+	got, err := cfg.Get("QUEUE")
+	assert.NoError(t, err)
+	assert.Equal(t, "a=b", got)
+	_, err = cfg.Get("OTHER")
+	assert.Error(t, err)
+	_, _, ok := parseEnvVar("KEY=value", "")
+	assert.False(t, ok)
 }
 
 func TestConcurrency(t *testing.T) {
 	cfg := New()
+	cfg.Set("key", 0)
 	done := make(chan bool)
 
 	// Concurrent writes
@@ -349,7 +355,8 @@ func TestConcurrency(t *testing.T) {
 	// Concurrent reads
 	for i := 0; i < 10; i++ {
 		go func() {
-			cfg.Get("key")
+			_, err := cfg.Get("key")
+			assert.NoError(t, err)
 			done <- true
 		}()
 	}

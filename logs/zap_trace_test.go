@@ -105,5 +105,6 @@ func TestZapLogger_NilContext(t *testing.T) {
 		}
 	}()
 
-	L().CtxInfof(nil, "message with nil context")
+	var ctx context.Context
+	L().CtxInfof(ctx, "message with nil context")
 }

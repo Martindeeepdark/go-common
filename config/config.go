@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 
 	"gopkg.in/yaml.v3"
@@ -46,21 +47,24 @@ func (c *Config) LoadFromEnv(prefix string) {
 	defer c.mu.Unlock()
 
 	for _, env := range os.Environ() {
-		key, value, _ := parseEnvVar(env, prefix)
-		if key != "" {
+		if key, value, ok := parseEnvVar(env, prefix); ok {
 			c.data[key] = value
 		}
 	}
 }
 
 func parseEnvVar(env, prefix string) (string, string, bool) {
-	// Simple implementation - can be enhanced
-	// Format: PREFIX_KEY=value
-	if prefix != "" {
-		// Check if env var starts with prefix
-		// This is simplified - in production you might want more sophisticated handling
+	// A non-empty namespace prevents accidentally importing every process secret.
+	prefix = strings.TrimSuffix(prefix, "_")
+	if prefix == "" {
+		return "", "", false
 	}
-	return "", "", false
+	name, value, ok := strings.Cut(env, "=")
+	key, matched := strings.CutPrefix(name, prefix+"_")
+	if !ok || !matched || key == "" {
+		return "", "", false
+	}
+	return key, value, true
 }
 
 // Get retrieves a configuration value by key
