@@ -95,26 +95,27 @@ var (
 )
 
 type Record struct {
-	ID         string    `json:"id"`
-	Name       string    `json:"name"`
-	Queue      string    `json:"queue"`
-	Ref        string    `json:"ref,omitempty"`
-	TraceID    string    `json:"traceId,omitempty"`
-	State      string    `json:"state"`
-	Worker     string    `json:"worker,omitempty"`
-	Attempt    int       `json:"attempt"`
-	Replays    int       `json:"replays"`
-	CreatedAt  time.Time `json:"createdAt"`
-	UpdatedAt  time.Time `json:"updatedAt"`
-	DueAt      time.Time `json:"dueAt"`
-	Next       time.Time `json:"next"`
-	StartedAt  time.Time `json:"startedAt"`
-	DurationMS int64     `json:"durationMs"`
-	LateMS     int64     `json:"lateMs"`
-	Processed  int       `json:"processed"`
-	Error      string    `json:"error,omitempty"`
-	CanRetry   bool      `json:"canRetry"`
-	Revision   int64     `json:"revision"`
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Queue       string    `json:"queue"`
+	Ref         string    `json:"ref,omitempty"`
+	TraceID     string    `json:"traceId,omitempty"`
+	TraceParent string    `json:"traceParent,omitempty"`
+	State       string    `json:"state"`
+	Worker      string    `json:"worker,omitempty"`
+	Attempt     int       `json:"attempt"`
+	Replays     int       `json:"replays"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	DueAt       time.Time `json:"dueAt"`
+	Next        time.Time `json:"next"`
+	StartedAt   time.Time `json:"startedAt"`
+	DurationMS  int64     `json:"durationMs"`
+	LateMS      int64     `json:"lateMs"`
+	Processed   int       `json:"processed"`
+	Error       string    `json:"error,omitempty"`
+	CanRetry    bool      `json:"canRetry"`
+	Revision    int64     `json:"revision"`
 }
 
 func (r Record) terminal() bool {
