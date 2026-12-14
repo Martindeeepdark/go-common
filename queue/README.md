@@ -1,0 +1,56 @@
+# Queue
+
+`queue` moves slow work out of the request path. Producers dispatch a typed job, a worker process reserves it, executes it and settles the result. `queue/redisqueue` is the Redis driver.
+
+```go
+rdb := goredis.NewClient(&goredis.Options{Addr: addr})
+q, err := queue.New(redisqueue.New(rdb, "billing:prod"), InvoiceJob{})
+queue.SetDefault(q)
+
+id, err := q.Dispatch(ctx, InvoiceJob{InvoiceID: 42})
+```
+
+Run the worker in its own process. It blocks until the context is cancelled; jobs already running finish and settle under their own timeout.
+
+```go
+err := q.Worker("invoices", "default").WithConcurrency(4).Run(ctx)
+```
+
+Register job prototypes as struct values. The name comes from `JobName()` or from the package path and type name. `JobOptions()` supplies the queue name (default `default`), `Tries` (default 1), `Backoff`, `Timeout` (default 60s) and `RetryFor`. Dispatch resolves the value's type through the registry, so dispatching an unregistered type fails before anything is written.
+
+`Dispatch` generates a UUID v7. `DispatchWithID` uses a caller-chosen ID and is idempotent: an ID already in the queue succeeds without a second message. Use the business record reference, for example `invoice:42`, when a record must produce one job. A message already executed and acknowledged can be dispatched again under the same ID.
+
+## Execution
+
+- Return nil on success, an error to retry, `queue.Fail(err)` for a permanent failure. Panics are caught and retried as `PanicError`.
+- `Tries` includes the first execution. `Backoff` is indexed by attempt and the last entry repeats.
+- `RetryFor` bounds the retry window from dispatch time. A message reserved after the window settles as failed without running; a backoff that would end past the window settles immediately instead of waiting for another delivery.
+- `Failed(ctx, err)` on the job runs at the final failure, whether from exhausted retries, a permanent error or an expired window. The message is acknowledged only after `Failed` returns nil. When it errors, the message is redelivered after 10 seconds and the settlement runs again, so the business write must be idempotent.
+- A payload that cannot be decoded and a job name that is not registered are logged and dropped: they can never succeed.
+- Use `queue.FromContext(ctx)` inside `Handle` for the job ID, name, queue, attempt and trace ID.
+
+The reservation lease is 60 seconds and is renewed every 15 seconds while the job runs. A crashed worker's message is recovered at lease expiry and costs one attempt. An execution that loses its lease stops at the next heartbeat and settles nothing: the new owner decides the outcome. Concurrency runs slots inside one process; keep heavy jobs at 1 and scale out with more worker processes.
+
+## Tracing
+
+Dispatch starts a `queue.dispatch` producer span, injects a W3C traceparent into the payload and creates a `queue.process` consumer span when the job runs, so both spans share one trace. `SetTracing` replaces the propagator and span hooks: a nil propagator disables cross-process propagation, a zero `Hooks` disables spans. The payload trace ID is also set with `logs.WithTraceID`, so job logs keep the producer's trace.
+
+## Redis layout
+
+Each queue is `<prefix>:queues:{<name>}` with a payload hash, an available list (FIFO), a delayed sorted set, a reserved list, a lease sorted set, an attempt hash and a notify list for blocked workers.
+
+Push, reserve, renew, release and delete are single Lua scripts. Reserving migrates due delayed messages, recovers expired leases, pops the oldest available ID, increments its attempt count, writes the lease and registers the reservation in one step, so an interruption cannot leave a message popped without a lease. The attempt count is the owner token: renew, release and delete check it and the lease, so a worker whose lease was recovered cannot execute or settle the message a second time.
+
+Idle workers block on the notify list instead of polling, with a 2 second default. When no message arrives they take one more look so a delayed message that became due during the wait is picked up.
+
+Acknowledged messages leave no trace. Business history belongs in the application's own tables.
+
+Use one prefix per environment on one Redis primary with persistence and a no-eviction policy.
+
+```go
+err := q.Driver().(*redisqueue.Client).Ping(ctx)
+```
+
+## Tests
+
+Run `go test -race ./queue/...`. Tests run the Redis driver against miniredis, including dispatch, reservation, lease recovery, delayed release, wake-up on push and a worker executing a dispatched job.
