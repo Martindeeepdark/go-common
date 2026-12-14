@@ -12,13 +12,13 @@ import (
 // Config represents the application configuration
 type Config struct {
 	mu   sync.RWMutex
-	data map[string]interface{}
+	data map[string]any
 }
 
 // New creates a new configuration instance
 func New() *Config {
 	return &Config{
-		data: make(map[string]interface{}),
+		data: make(map[string]any),
 	}
 }
 
@@ -32,7 +32,7 @@ func (c *Config) LoadFromFile(path string) error {
 		return fmt.Errorf("failed to read config file: %w", err)
 	}
 
-	var config map[string]interface{}
+	var config map[string]any
 	if err := yaml.Unmarshal(data, &config); err != nil {
 		return fmt.Errorf("failed to parse config file: %w", err)
 	}
@@ -68,7 +68,7 @@ func parseEnvVar(env, prefix string) (string, string, bool) {
 }
 
 // Get retrieves a configuration value by key
-func (c *Config) Get(key string) (interface{}, error) {
+func (c *Config) Get(key string) (any, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
@@ -81,7 +81,7 @@ func (c *Config) Get(key string) (interface{}, error) {
 }
 
 // GetOrDefault retrieves a configuration value or returns default value if not found
-func (c *Config) GetOrDefault(key string, defaultValue interface{}) interface{} {
+func (c *Config) GetOrDefault(key string, defaultValue any) any {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
@@ -93,7 +93,7 @@ func (c *Config) GetOrDefault(key string, defaultValue interface{}) interface{} 
 }
 
 // Set sets a configuration value
-func (c *Config) Set(key string, value interface{}) {
+func (c *Config) Set(key string, value any) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -212,7 +212,7 @@ func (c *Config) Clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	c.data = make(map[string]interface{})
+	c.data = make(map[string]any)
 }
 
 // Keys returns all configuration keys
@@ -242,11 +242,11 @@ func (c *Config) Merge(other *Config) {
 }
 
 // ToMap returns a copy of the configuration as a map
-func (c *Config) ToMap() map[string]interface{} {
+func (c *Config) ToMap() map[string]any {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	result := make(map[string]interface{}, len(c.data))
+	result := make(map[string]any, len(c.data))
 	for key, value := range c.data {
 		result[key] = value
 	}
@@ -272,12 +272,12 @@ func LoadDefault(path string) error {
 }
 
 // Get retrieves a value from the default config
-func Get(key string) (interface{}, error) {
+func Get(key string) (any, error) {
 	return defaultConfig.Get(key)
 }
 
 // Set sets a value in the default config
-func Set(key string, value interface{}) {
+func Set(key string, value any) {
 	defaultConfig.Set(key, value)
 }
 

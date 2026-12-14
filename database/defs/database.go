@@ -7,7 +7,7 @@ import (
 // Database defines the common database interface
 type Database interface {
 	// Get returns a database connection
-	Get() interface{}
+	Get() any
 	// Close closes the database connection
 	Close() error
 	// Ping checks if database is alive
@@ -19,9 +19,9 @@ type SQLDatabase interface {
 	Database
 
 	// Query executes a query that returns rows
-	Query(ctx context.Context, query string, args ...interface{}) (Rows, error)
+	Query(ctx context.Context, query string, args ...any) (Rows, error)
 	// Exec executes a query without returning any rows
-	Exec(ctx context.Context, query string, args ...interface{}) (Result, error)
+	Exec(ctx context.Context, query string, args ...any) (Result, error)
 	// Begin starts a transaction
 	BeginTx(ctx context.Context, opts *TxOptions) (Transaction, error)
 }
@@ -33,7 +33,7 @@ type Rows interface {
 	// Next prepares the next result row for reading
 	Next() bool
 	// Scan copies the columns in the current row into the values pointed at by dest
-	Scan(dest ...interface{}) error
+	Scan(dest ...any) error
 	// Err returns the error, if any, that was encountered during iteration
 	Err() error
 }
@@ -54,9 +54,9 @@ type Transaction interface {
 	Rollback() error
 
 	// Query executes a query within the transaction
-	Query(ctx context.Context, query string, args ...interface{}) (Rows, error)
+	Query(ctx context.Context, query string, args ...any) (Rows, error)
 	// Exec executes a query within the transaction
-	Exec(ctx context.Context, query string, args ...interface{}) (Result, error)
+	Exec(ctx context.Context, query string, args ...any) (Result, error)
 }
 
 // TxOptions holds the transaction options

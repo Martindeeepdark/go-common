@@ -67,7 +67,7 @@ func (w *withStatus) Is(target error) bool {
 }
 
 // As supports go errors.As()
-func (w *withStatus) As(target interface{}) bool {
+func (w *withStatus) As(target any) bool {
 	return errors.As(w.status, target)
 }
 
@@ -165,7 +165,7 @@ func WrapByCode(err error, code int32, options ...Option) error {
 }
 
 // Wrapf wraps an error with format message
-func Wrapf(err error, format string, args ...interface{}) error {
+func Wrapf(err error, format string, args ...any) error {
 	if err == nil {
 		return nil
 	}

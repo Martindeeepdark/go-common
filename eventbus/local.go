@@ -8,16 +8,16 @@ import (
 
 // BusSubscriber defines subscription-related bus behavior
 type BusSubscriber interface {
-	Subscribe(topic string, fn interface{}) error
-	SubscribeAsync(topic string, fn interface{}, transactional bool) error
-	SubscribeOnce(topic string, fn interface{}) error
-	SubscribeOnceAsync(topic string, fn interface{}) error
-	Unsubscribe(topic string, handler interface{}) error
+	Subscribe(topic string, fn any) error
+	SubscribeAsync(topic string, fn any, transactional bool) error
+	SubscribeOnce(topic string, fn any) error
+	SubscribeOnceAsync(topic string, fn any) error
+	Unsubscribe(topic string, handler any) error
 }
 
 // BusPublisher defines publish-related bus behavior
 type BusPublisher interface {
-	Publish(topic string, args ...interface{})
+	Publish(topic string, args ...any)
 }
 
 // BusController defines bus control behavior
@@ -59,7 +59,7 @@ func NewEventBus() Bus {
 }
 
 // doSubscribe handles subscription logic, used by public subscription functions
-func (bus *EventBus) doSubscribe(topic string, fn interface{}, handler *eventHandler) error {
+func (bus *EventBus) doSubscribe(topic string, fn any, handler *eventHandler) error {
 	bus.lock.Lock()
 	defer bus.lock.Unlock()
 
@@ -73,7 +73,7 @@ func (bus *EventBus) doSubscribe(topic string, fn interface{}, handler *eventHan
 
 // Subscribe subscribes to a topic synchronously
 // Returns error if fn is not a function type
-func (bus *EventBus) Subscribe(topic string, fn interface{}) error {
+func (bus *EventBus) Subscribe(topic string, fn any) error {
 	return bus.doSubscribe(topic, fn, &eventHandler{
 		callBack:      reflect.ValueOf(fn),
 		flagOnce:      false,
@@ -86,7 +86,7 @@ func (bus *EventBus) Subscribe(topic string, fn interface{}) error {
 // SubscribeAsync subscribes to a topic asynchronously
 // Transactional determines whether subsequent callbacks for the topic run serially (true) or concurrently (false)
 // Returns error if fn is not a function type
-func (bus *EventBus) SubscribeAsync(topic string, fn interface{}, transactional bool) error {
+func (bus *EventBus) SubscribeAsync(topic string, fn any, transactional bool) error {
 	return bus.doSubscribe(topic, fn, &eventHandler{
 		callBack:      reflect.ValueOf(fn),
 		flagOnce:      false,
@@ -98,7 +98,7 @@ func (bus *EventBus) SubscribeAsync(topic string, fn interface{}, transactional 
 
 // SubscribeOnce subscribes to a topic, the handler will be removed after execution
 // Returns error if fn is not a function type
-func (bus *EventBus) SubscribeOnce(topic string, fn interface{}) error {
+func (bus *EventBus) SubscribeOnce(topic string, fn any) error {
 	return bus.doSubscribe(topic, fn, &eventHandler{
 		callBack:      reflect.ValueOf(fn),
 		flagOnce:      true,
@@ -110,7 +110,7 @@ func (bus *EventBus) SubscribeOnce(topic string, fn interface{}) error {
 
 // SubscribeOnceAsync subscribes to a topic asynchronously, the handler will be removed after execution
 // Returns error if fn is not a function type
-func (bus *EventBus) SubscribeOnceAsync(topic string, fn interface{}) error {
+func (bus *EventBus) SubscribeOnceAsync(topic string, fn any) error {
 	return bus.doSubscribe(topic, fn, &eventHandler{
 		callBack:      reflect.ValueOf(fn),
 		flagOnce:      true,
@@ -133,7 +133,7 @@ func (bus *EventBus) HasCallback(topic string) bool {
 
 // Unsubscribe removes the callback function for a topic
 // Returns error if the topic has no subscribed callback functions
-func (bus *EventBus) Unsubscribe(topic string, handler interface{}) error {
+func (bus *EventBus) Unsubscribe(topic string, handler any) error {
 	bus.lock.Lock()
 	defer bus.lock.Unlock()
 
@@ -146,7 +146,7 @@ func (bus *EventBus) Unsubscribe(topic string, handler interface{}) error {
 
 // Publish executes the callback functions defined for the topic,
 // any additional arguments will be passed to the callback functions
-func (bus *EventBus) Publish(topic string, args ...interface{}) {
+func (bus *EventBus) Publish(topic string, args ...any) {
 	bus.lock.Lock()
 	defer bus.lock.Unlock()
 
@@ -171,12 +171,12 @@ func (bus *EventBus) Publish(topic string, args ...interface{}) {
 	}
 }
 
-func (bus *EventBus) doPublish(handler *eventHandler, topic string, args ...interface{}) {
+func (bus *EventBus) doPublish(handler *eventHandler, topic string, args ...any) {
 	passedArguments := bus.setUpPublish(handler, args...)
 	handler.callBack.Call(passedArguments)
 }
 
-func (bus *EventBus) doPublishAsync(handler *eventHandler, topic string, args ...interface{}) {
+func (bus *EventBus) doPublishAsync(handler *eventHandler, topic string, args ...any) {
 	if handler.transactional {
 		handler.Lock()
 		defer handler.Unlock()
@@ -213,7 +213,7 @@ func (bus *EventBus) findHandlerIdx(topic string, callback reflect.Value) int {
 	return -1
 }
 
-func (bus *EventBus) setUpPublish(callback *eventHandler, args ...interface{}) []reflect.Value {
+func (bus *EventBus) setUpPublish(callback *eventHandler, args ...any) []reflect.Value {
 	funcType := callback.callBack.Type()
 	passedArguments := make([]reflect.Value, len(args))
 

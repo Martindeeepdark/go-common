@@ -62,8 +62,8 @@ func (p *Pager) HasPrev() bool {
 }
 
 // PageInfo returns pagination information for API response
-func (p *Pager) PageInfo() map[string]interface{} {
-	return map[string]interface{}{
+func (p *Pager) PageInfo() map[string]any {
+	return map[string]any{
 		"page":       p.Page,
 		"page_size":  p.PageSize,
 		"total":      p.Total,
@@ -79,12 +79,12 @@ func (p *Pager) String() string {
 
 // PaginateResult wraps a slice with pagination info
 type PaginateResult struct {
-	Items interface{} `json:"items"`
-	Pager *Pager      `json:"pager"`
+	Items any    `json:"items"`
+	Pager *Pager `json:"pager"`
 }
 
 // NewPaginateResult creates a new paginated result
-func NewPaginateResult(items interface{}, pager *Pager) *PaginateResult {
+func NewPaginateResult(items any, pager *Pager) *PaginateResult {
 	return &PaginateResult{
 		Items: items,
 		Pager: pager,

@@ -118,12 +118,12 @@ import "common/cache/defs"
 // 脚手架实现这个接口
 type MyCache struct{}
 
-func (c *MyCache) Get(ctx context.Context, key string, dest interface{}) error {
+func (c *MyCache) Get(ctx context.Context, key string, dest any) error {
     // 实现获取逻辑
     return nil
 }
 
-func (c *MyCache) Set(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+func (c *MyCache) Set(ctx context.Context, key string, value any, ttl time.Duration) error {
     // 实现设置逻辑
     return nil
 }
