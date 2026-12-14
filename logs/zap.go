@@ -24,9 +24,25 @@ type zapLogger struct {
 	level  zap.AtomicLevel
 }
 
+// Level and zapcore.Level have different numeric values.
+func zapThreshold(l Level) zapcore.Level {
+	switch l {
+	case LevelTrace, LevelDebug:
+		return zapcore.DebugLevel
+	case LevelNotice, LevelWarn:
+		return zapcore.WarnLevel
+	case LevelError:
+		return zapcore.ErrorLevel
+	case LevelFatal:
+		return zapcore.FatalLevel
+	default:
+		return zapcore.InfoLevel
+	}
+}
+
 // Init initializes the global logger with zap
 func Init(level Level, opts ...Option) error {
-	zapLevel := zapcore.Level(level)
+	zapLevel := zapThreshold(level)
 	atomicLevel := zap.NewAtomicLevelAt(zapLevel)
 
 	// Default encoder config
@@ -257,7 +273,7 @@ func (z *zapLogger) CtxFatalf(ctx context.Context, format string, v ...interface
 
 // SetLevel sets the logging level
 func (z *zapLogger) SetLevel(level Level) {
-	z.level.SetLevel(zapcore.Level(level))
+	z.level.SetLevel(zapThreshold(level))
 }
 
 // SetOutput sets the output destination
@@ -290,10 +306,7 @@ func isIgnorableSyncError(err error) bool {
 		return true
 	}
 	msg := err.Error()
-	if strings.Contains(msg, "invalid argument") {
-		return true
-	}
-	return false
+	return strings.Contains(msg, "invalid argument")
 }
 
 // Helper functions for quick access
@@ -405,32 +418,36 @@ type zapSlogHandler struct {
 	sugar *zap.SugaredLogger
 }
 
-func (h *zapSlogHandler) Enabled(_ context.Context, level slog.Level) bool {
-	// 始终返回 true，让 zap 的 level 控制来决定
-	return true
+func slogThreshold(level slog.Level) zapcore.Level {
+	switch {
+	case level >= slog.LevelError:
+		return zapcore.ErrorLevel
+	case level >= slog.LevelWarn:
+		return zapcore.WarnLevel
+	case level >= slog.LevelInfo:
+		return zapcore.InfoLevel
+	default:
+		return zapcore.DebugLevel
+	}
 }
 
-func (h *zapSlogHandler) Handle(_ context.Context, record slog.Record) error {
-	// 收集所有 attributes
-	var args []interface{}
+func (h *zapSlogHandler) Enabled(_ context.Context, level slog.Level) bool {
+	return h.sugar.Desugar().Core().Enabled(slogThreshold(level))
+}
+
+func (h *zapSlogHandler) Handle(ctx context.Context, record slog.Record) error {
+	id := TraceID(ctx)
+	args := make([]any, 0, 2*record.NumAttrs()+2)
+	if id != "" {
+		args = append(args, "traceId", id)
+	}
 	record.Attrs(func(attr slog.Attr) bool {
-		args = append(args, attr.Key, attr.Value.Any())
+		if id == "" || attr.Key != "traceId" {
+			args = append(args, attr.Key, attr.Value.Any())
+		}
 		return true
 	})
-
-	// 根据 level 调用对应的 zap 方法
-	switch record.Level {
-	case slog.LevelDebug:
-		h.sugar.Debugw(record.Message, args...)
-	case slog.LevelInfo:
-		h.sugar.Infow(record.Message, args...)
-	case slog.LevelWarn:
-		h.sugar.Warnw(record.Message, args...)
-	case slog.LevelError:
-		h.sugar.Errorw(record.Message, args...)
-	default:
-		h.sugar.Infow(record.Message, args...)
-	}
+	h.sugar.Logw(slogThreshold(record.Level), record.Message, args...)
 	return nil
 }
 

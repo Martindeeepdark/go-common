@@ -10,6 +10,7 @@ import (
 
 var (
 	defaultFlake *Flake
+	defaultErr   error
 	once         sync.Once
 )
 
@@ -28,34 +29,21 @@ func WithMachineID(fn func() (uint16, error)) Option {
 	return func(c *config) { c.machineID = fn }
 }
 
-func Init(opts ...Option) {
-	once.Do(func() {
-		cfg := config{
-			startTime: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
-		}
-		for _, opt := range opts {
-			opt(&cfg)
-		}
-
-		sf := sonyflake.NewSonyflake(sonyflake.Settings{
-			StartTime: cfg.startTime,
-			MachineID: cfg.machineID,
-		})
-		if sf == nil {
-			panic("snowflake: invalid settings")
-		}
-		defaultFlake = &Flake{sf: sf}
-	})
+// InitDefault 配置进程内默认发号器。首次调用固定配置，启动时可检查初始化错误。
+func InitDefault(opts ...Option) error {
+	once.Do(func() { defaultFlake, defaultErr = New(opts...) })
+	return defaultErr
 }
 
-func init() {
-	Init()
+// Init 保留现有接口。允许应用在第一次发号前显式指定机器 ID。
+func Init(opts ...Option) {
+	if err := InitDefault(opts...); err != nil {
+		panic(err)
+	}
 }
 
 func NewID() int64 {
-	if defaultFlake == nil {
-		panic("snowflake: not initialized")
-	}
+	Init()
 	return defaultFlake.MustNewID()
 }
 
@@ -71,12 +59,12 @@ func New(opts ...Option) (*Flake, error) {
 		opt(&cfg)
 	}
 
-	sf := sonyflake.NewSonyflake(sonyflake.Settings{
+	sf, err := sonyflake.New(sonyflake.Settings{
 		StartTime: cfg.startTime,
 		MachineID: cfg.machineID,
 	})
-	if sf == nil {
-		return nil, fmt.Errorf("snowflake: invalid settings")
+	if err != nil {
+		return nil, fmt.Errorf("snowflake: %w", err)
 	}
 	return &Flake{sf: sf}, nil
 }

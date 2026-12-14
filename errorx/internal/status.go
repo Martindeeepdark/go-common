@@ -68,10 +68,7 @@ func (w *withStatus) Is(target error) bool {
 
 // As supports go errors.As()
 func (w *withStatus) As(target interface{}) bool {
-	if errors.As(w.status, target) {
-		return true
-	}
-	return false
+	return errors.As(w.status, target)
 }
 
 func (w *withStatus) StackTrace() string {

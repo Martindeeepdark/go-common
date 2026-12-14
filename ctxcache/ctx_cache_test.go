@@ -354,7 +354,8 @@ func TestContextPropagation(t *testing.T) {
 		Store(ctx, "key", "value")
 
 		// Create derived context
-		childCtx := context.WithValue(ctx, "other", "data")
+		type otherKey struct{}
+		childCtx := context.WithValue(ctx, otherKey{}, "data")
 
 		// Cache should still be accessible
 		value, ok := Get[string](childCtx, "key")

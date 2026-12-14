@@ -181,6 +181,7 @@ func TestSet_SyncWrite(t *testing.T) {
 	val, err := c.GetOrLoad(ctx, 5, func(ctx context.Context, key int) (string, error) {
 		return "should-not-reach", errors.New("should not be called")
 	})
+	require.NoError(t, err)
 	assert.Equal(t, "sync-value", val)
 
 	// Verify L2 (via Redis directly)
@@ -212,6 +213,7 @@ func TestDelete_SyncDelete(t *testing.T) {
 		loaderCalls.Add(1)
 		return "reloaded", nil
 	})
+	require.NoError(t, err)
 	assert.Equal(t, "reloaded", val)
 	assert.Equal(t, int32(1), loaderCalls.Load())
 }
@@ -231,6 +233,7 @@ func TestLocalOnlyMode(t *testing.T) {
 	val2, err := c.GetOrLoad(ctx, 7, func(ctx context.Context, key int) (string, error) {
 		return "should-not-reach", nil
 	})
+	require.NoError(t, err)
 	assert.Equal(t, "local-only", val2)
 }
 

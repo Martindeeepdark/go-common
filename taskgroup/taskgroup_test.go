@@ -3,6 +3,7 @@ package taskgroup
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,17 +51,17 @@ func TestGo(t *testing.T) {
 		ctx := context.Background()
 		g := New(ctx)
 
-		count := 0
+		var count atomic.Int32
 		for i := 0; i < 5; i++ {
 			g.Go(func() error {
-				count++
+				count.Add(1)
 				return nil
 			})
 		}
 
 		err := g.Wait()
 		assert.NoError(t, err)
-		assert.Equal(t, 5, count)
+		assert.Equal(t, 5, int(count.Load()))
 	})
 
 	t.Run("one task fails", func(t *testing.T) {
@@ -209,7 +210,7 @@ func TestErrors(t *testing.T) {
 			return errors.New("error2")
 		})
 
-		g.Wait()
+		assert.Error(t, g.Wait())
 
 		errs := g.Errors()
 		assert.Len(t, errs, 2)
@@ -225,7 +226,7 @@ func TestHasError(t *testing.T) {
 			return errors.New("error")
 		})
 
-		g.Wait()
+		assert.Error(t, g.Wait())
 		assert.True(t, g.HasError())
 	})
 
@@ -237,7 +238,7 @@ func TestHasError(t *testing.T) {
 			return nil
 		})
 
-		g.Wait()
+		assert.NoError(t, g.Wait())
 		assert.False(t, g.HasError())
 	})
 }
@@ -245,25 +246,25 @@ func TestHasError(t *testing.T) {
 func TestParallel(t *testing.T) {
 	t.Run("parallel execution", func(t *testing.T) {
 		ctx := context.Background()
-		count := 0
+		var count atomic.Int32
 
 		err := Parallel(ctx,
 			func() error {
-				count++
+				count.Add(1)
 				return nil
 			},
 			func() error {
-				count++
+				count.Add(1)
 				return nil
 			},
 			func() error {
-				count++
+				count.Add(1)
 				return nil
 			},
 		)
 
 		assert.NoError(t, err)
-		assert.Equal(t, 3, count)
+		assert.Equal(t, 3, int(count.Load()))
 	})
 
 	t.Run("parallel with error", func(t *testing.T) {
@@ -285,21 +286,21 @@ func TestParallel(t *testing.T) {
 func TestParallelWithContext(t *testing.T) {
 	t.Run("parallel with context", func(t *testing.T) {
 		ctx := context.Background()
-		count := 0
+		var count atomic.Int32
 
 		err := ParallelWithContext(ctx,
 			func(ctx context.Context) error {
-				count++
+				count.Add(1)
 				return nil
 			},
 			func(ctx context.Context) error {
-				count++
+				count.Add(1)
 				return nil
 			},
 		)
 
 		assert.NoError(t, err)
-		assert.Equal(t, 2, count)
+		assert.Equal(t, 2, int(count.Load()))
 	})
 }
 

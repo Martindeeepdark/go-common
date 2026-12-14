@@ -50,8 +50,8 @@ func TestSubscribe(t *testing.T) {
 			mu.Unlock()
 		}
 
-		bus.Subscribe("topic1", handler1)
-		bus.Subscribe("topic1", handler2)
+		assert.NoError(t, bus.Subscribe("topic1", handler1))
+		assert.NoError(t, bus.Subscribe("topic1", handler2))
 
 		bus.Publish("topic1", "test")
 		time.Sleep(10 * time.Millisecond)
@@ -130,7 +130,7 @@ func TestSubscribeOnce(t *testing.T) {
 		bus := NewEventBus()
 
 		handler := func(msg string) {}
-		bus.SubscribeOnce("topic1", handler)
+		assert.NoError(t, bus.SubscribeOnce("topic1", handler))
 
 		bus.Publish("topic1", "test")
 		assert.False(t, bus.HasCallback("topic1"))
@@ -169,7 +169,7 @@ func TestUnsubscribe(t *testing.T) {
 			called = true
 		}
 
-		bus.Subscribe("topic1", handler)
+		assert.NoError(t, bus.Subscribe("topic1", handler))
 		assert.True(t, bus.HasCallback("topic1"))
 
 		err := bus.Unsubscribe("topic1", handler)
@@ -194,7 +194,7 @@ func TestHasCallback(t *testing.T) {
 		bus := NewEventBus()
 		handler := func(msg string) {}
 
-		bus.Subscribe("topic1", handler)
+		assert.NoError(t, bus.Subscribe("topic1", handler))
 		assert.True(t, bus.HasCallback("topic1"))
 	})
 
@@ -207,8 +207,8 @@ func TestHasCallback(t *testing.T) {
 		bus := NewEventBus()
 		handler := func(msg string) {}
 
-		bus.Subscribe("topic1", handler)
-		bus.Unsubscribe("topic1", handler)
+		assert.NoError(t, bus.Subscribe("topic1", handler))
+		assert.NoError(t, bus.Unsubscribe("topic1", handler))
 
 		assert.False(t, bus.HasCallback("topic1"))
 	})
@@ -219,9 +219,9 @@ func TestPublish(t *testing.T) {
 		bus := NewEventBus()
 		called := false
 
-		bus.Subscribe("topic1", func() {
+		assert.NoError(t, bus.Subscribe("topic1", func() {
 			called = true
-		})
+		}))
 
 		bus.Publish("topic1")
 		assert.True(t, called)
@@ -230,11 +230,11 @@ func TestPublish(t *testing.T) {
 	t.Run("publish with multiple arguments", func(t *testing.T) {
 		bus := NewEventBus()
 
-		bus.Subscribe("topic1", func(s string, i int, b bool) {
+		assert.NoError(t, bus.Subscribe("topic1", func(s string, i int, b bool) {
 			assert.Equal(t, "test", s)
 			assert.Equal(t, 42, i)
 			assert.Equal(t, true, b)
-		})
+		}))
 
 		bus.Publish("topic1", "test", 42, true)
 	})
@@ -250,10 +250,10 @@ func TestPublish(t *testing.T) {
 		bus := NewEventBus()
 		called := false
 
-		bus.Subscribe("topic1", func(s string) {
+		assert.NoError(t, bus.Subscribe("topic1", func(s string) {
 			called = true
 			assert.Equal(t, "", s)
-		})
+		}))
 
 		bus.Publish("topic1", nil)
 		assert.True(t, called)
@@ -266,12 +266,12 @@ func TestWaitAsync(t *testing.T) {
 		count := 0
 		var mu sync.Mutex
 
-		bus.SubscribeAsync("topic1", func(msg string) {
+		assert.NoError(t, bus.SubscribeAsync("topic1", func(msg string) {
 			time.Sleep(50 * time.Millisecond)
 			mu.Lock()
 			count++
 			mu.Unlock()
-		}, false)
+		}, false))
 
 		bus.Publish("topic1", "test")
 
@@ -296,7 +296,7 @@ func TestConcurrentPublish(t *testing.T) {
 			mu.Unlock()
 		}
 
-		bus.Subscribe("topic1", handler)
+		assert.NoError(t, bus.Subscribe("topic1", handler))
 
 		var wg sync.WaitGroup
 		for i := 0; i < 10; i++ {
@@ -318,13 +318,13 @@ func TestMultipleTopics(t *testing.T) {
 		topic1Called := false
 		topic2Called := false
 
-		bus.Subscribe("topic1", func() {
+		assert.NoError(t, bus.Subscribe("topic1", func() {
 			topic1Called = true
-		})
+		}))
 
-		bus.Subscribe("topic2", func() {
+		assert.NoError(t, bus.Subscribe("topic2", func() {
 			topic2Called = true
-		})
+		}))
 
 		bus.Publish("topic1")
 		assert.True(t, topic1Called)
@@ -341,17 +341,17 @@ func TestHandlerRemovalDuringPublish(t *testing.T) {
 		count := 0
 		var mu sync.Mutex
 
-		bus.SubscribeOnce("topic1", func() {
+		assert.NoError(t, bus.SubscribeOnce("topic1", func() {
 			mu.Lock()
 			count++
 			mu.Unlock()
-		})
+		}))
 
-		bus.Subscribe("topic1", func() {
+		assert.NoError(t, bus.Subscribe("topic1", func() {
 			mu.Lock()
 			count++
 			mu.Unlock()
-		})
+		}))
 
 		bus.Publish("topic1")
 		bus.Publish("topic1")
@@ -370,12 +370,12 @@ func TestSubscribeAsyncNonTransactional(t *testing.T) {
 
 		for i := 0; i < 5; i++ {
 			idx := i
-			bus.SubscribeAsync("topic1", func(msg int) {
+			assert.NoError(t, bus.SubscribeAsync("topic1", func(msg int) {
 				time.Sleep(10 * time.Millisecond)
 				mu.Lock()
 				executed = append(executed, idx)
 				mu.Unlock()
-			}, false) // non-transactional = concurrent
+			}, false)) // non-transactional = concurrent
 		}
 
 		bus.Publish("topic1", 0)
@@ -414,7 +414,7 @@ func TestNilFunction(t *testing.T) {
 		bus := NewEventBus()
 		// Nil function causes panic, so we test with defer/recover
 		assert.Panics(t, func() {
-			bus.Subscribe("topic1", nil)
+			_ = bus.Subscribe("topic1", nil)
 		})
 	})
 }
