@@ -6,14 +6,14 @@ import (
 	"os"
 	"sync"
 
-	"github.com/Martindeeepdark/go-common/trace/defs"
-
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/Martindeeepdark/go-common/trace/defs"
 )
 
 var (
