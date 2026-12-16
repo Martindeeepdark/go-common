@@ -48,7 +48,7 @@ func (c *Client) Redis() *goredis.Client {
 	return c.rdb
 }
 
-func (c *Client) Get(ctx context.Context, key string, dest interface{}) error {
+func (c *Client) Get(ctx context.Context, key string, dest any) error {
 	val, err := c.rdb.Get(ctx, key).Bytes()
 	if err != nil {
 		return fmt.Errorf("cache get %s: %w", key, err)
@@ -56,7 +56,7 @@ func (c *Client) Get(ctx context.Context, key string, dest interface{}) error {
 	return json.Unmarshal(val, dest)
 }
 
-func (c *Client) Set(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+func (c *Client) Set(ctx context.Context, key string, value any, ttl time.Duration) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return fmt.Errorf("cache set %s: %w", key, err)
@@ -77,6 +77,6 @@ func (c *Client) Clear(ctx context.Context) error {
 	return c.rdb.FlushDB(ctx).Err()
 }
 
-func unmarshal(s string, dest interface{}) error {
+func unmarshal(s string, dest any) error {
 	return json.Unmarshal([]byte(s), dest)
 }

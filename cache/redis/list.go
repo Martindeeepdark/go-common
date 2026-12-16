@@ -6,8 +6,8 @@ import (
 	"fmt"
 )
 
-func marshalBatch(values []interface{}) ([]interface{}, error) {
-	args := make([]interface{}, len(values))
+func marshalBatch(values []any) ([]any, error) {
+	args := make([]any, len(values))
 	for i, v := range values {
 		data, err := json.Marshal(v)
 		if err != nil {
@@ -18,7 +18,7 @@ func marshalBatch(values []interface{}) ([]interface{}, error) {
 	return args, nil
 }
 
-func (c *Client) LPush(ctx context.Context, key string, values ...interface{}) error {
+func (c *Client) LPush(ctx context.Context, key string, values ...any) error {
 	args, err := marshalBatch(values)
 	if err != nil {
 		return fmt.Errorf("cache lpush %s: %w", key, err)
@@ -26,7 +26,7 @@ func (c *Client) LPush(ctx context.Context, key string, values ...interface{}) e
 	return c.rdb.LPush(ctx, key, args...).Err()
 }
 
-func (c *Client) RPush(ctx context.Context, key string, values ...interface{}) error {
+func (c *Client) RPush(ctx context.Context, key string, values ...any) error {
 	args, err := marshalBatch(values)
 	if err != nil {
 		return fmt.Errorf("cache rpush %s: %w", key, err)
@@ -34,7 +34,7 @@ func (c *Client) RPush(ctx context.Context, key string, values ...interface{}) e
 	return c.rdb.RPush(ctx, key, args...).Err()
 }
 
-func (c *Client) LPop(ctx context.Context, key string, dest interface{}) error {
+func (c *Client) LPop(ctx context.Context, key string, dest any) error {
 	val, err := c.rdb.LPop(ctx, key).Result()
 	if err != nil {
 		return fmt.Errorf("cache lpop %s: %w", key, err)
@@ -42,7 +42,7 @@ func (c *Client) LPop(ctx context.Context, key string, dest interface{}) error {
 	return unmarshal(val, dest)
 }
 
-func (c *Client) RPop(ctx context.Context, key string, dest interface{}) error {
+func (c *Client) RPop(ctx context.Context, key string, dest any) error {
 	val, err := c.rdb.RPop(ctx, key).Result()
 	if err != nil {
 		return fmt.Errorf("cache rpop %s: %w", key, err)
@@ -54,7 +54,7 @@ func (c *Client) LLen(ctx context.Context, key string) (int64, error) {
 	return c.rdb.LLen(ctx, key).Result()
 }
 
-func (c *Client) LRange(ctx context.Context, key string, start, stop int64, dest interface{}) error {
+func (c *Client) LRange(ctx context.Context, key string, start, stop int64, dest any) error {
 	result, err := c.rdb.LRange(ctx, key, start, stop).Result()
 	if err != nil {
 		return fmt.Errorf("cache lrange %s: %w", key, err)

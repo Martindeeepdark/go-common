@@ -22,7 +22,7 @@ func (c *Client) ZAdd(ctx context.Context, key string, members ...*defs.ScoredMe
 	return c.rdb.ZAdd(ctx, key, zs...).Err()
 }
 
-func (c *Client) ZRem(ctx context.Context, key string, members ...interface{}) error {
+func (c *Client) ZRem(ctx context.Context, key string, members ...any) error {
 	args, err := marshalBatch(members)
 	if err != nil {
 		return fmt.Errorf("cache zrem %s: %w", key, err)
@@ -30,7 +30,7 @@ func (c *Client) ZRem(ctx context.Context, key string, members ...interface{}) e
 	return c.rdb.ZRem(ctx, key, args).Err()
 }
 
-func (c *Client) ZRange(ctx context.Context, key string, start, stop int64, dest interface{}) error {
+func (c *Client) ZRange(ctx context.Context, key string, start, stop int64, dest any) error {
 	result, err := c.rdb.ZRange(ctx, key, start, stop).Result()
 	if err != nil {
 		return fmt.Errorf("cache zrange %s: %w", key, err)
@@ -39,7 +39,7 @@ func (c *Client) ZRange(ctx context.Context, key string, start, stop int64, dest
 	return json.Unmarshal(data, dest)
 }
 
-func (c *Client) ZRangeByScore(ctx context.Context, key string, min, max float64, dest interface{}) error {
+func (c *Client) ZRangeByScore(ctx context.Context, key string, min, max float64, dest any) error {
 	result, err := c.rdb.ZRangeArgs(ctx, goredis.ZRangeArgs{
 		Key: key, ByScore: true, Start: min, Stop: max,
 	}).Result()
@@ -50,7 +50,7 @@ func (c *Client) ZRangeByScore(ctx context.Context, key string, min, max float64
 	return json.Unmarshal(data, dest)
 }
 
-func (c *Client) ZScore(ctx context.Context, key string, member interface{}) (float64, error) {
+func (c *Client) ZScore(ctx context.Context, key string, member any) (float64, error) {
 	data, err := json.Marshal(member)
 	if err != nil {
 		return 0, fmt.Errorf("cache zscore %s: %w", key, err)

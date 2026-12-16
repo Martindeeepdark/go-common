@@ -16,7 +16,7 @@ type Builder struct {
 	orderBy      []string
 	limit        int
 	offset       int
-	args         []interface{}
+	args         []any
 }
 
 // New creates a new SQL builder
@@ -28,7 +28,7 @@ func New() *Builder {
 		groupBy:      make([]string, 0),
 		having:       make([]string, 0),
 		orderBy:      make([]string, 0),
-		args:         make([]interface{}, 0),
+		args:         make([]any, 0),
 	}
 }
 
@@ -63,14 +63,14 @@ func (b *Builder) RightJoin(table, on string) *Builder {
 }
 
 // Where adds a WHERE clause
-func (b *Builder) Where(condition string, args ...interface{}) *Builder {
+func (b *Builder) Where(condition string, args ...any) *Builder {
 	b.whereClause = append(b.whereClause, condition)
 	b.args = append(b.args, args...)
 	return b
 }
 
 // WhereOr adds an OR condition to WHERE clause
-func (b *Builder) WhereOr(condition string, args ...interface{}) *Builder {
+func (b *Builder) WhereOr(condition string, args ...any) *Builder {
 	if len(b.whereClause) > 0 {
 		b.whereClause[len(b.whereClause)-1] = fmt.Sprintf("(%s OR %s)", b.whereClause[len(b.whereClause)-1], condition)
 	} else {
@@ -87,7 +87,7 @@ func (b *Builder) GroupBy(fields ...string) *Builder {
 }
 
 // Having adds a HAVING clause
-func (b *Builder) Having(condition string, args ...interface{}) *Builder {
+func (b *Builder) Having(condition string, args ...any) *Builder {
 	b.having = append(b.having, condition)
 	b.args = append(b.args, args...)
 	return b
@@ -118,7 +118,7 @@ func (b *Builder) Offset(offset int) *Builder {
 }
 
 // Build builds the SQL query string
-func (b *Builder) Build() (string, []interface{}) {
+func (b *Builder) Build() (string, []any) {
 	var query strings.Builder
 
 	// SELECT
@@ -197,6 +197,6 @@ func (b *Builder) Reset() *Builder {
 	b.orderBy = make([]string, 0)
 	b.limit = 0
 	b.offset = 0
-	b.args = make([]interface{}, 0)
+	b.args = make([]any, 0)
 	return b
 }

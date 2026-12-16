@@ -127,7 +127,7 @@ common/
 ### 4.3 config：YAML 配置与线程安全读写
 
 **能力范围**
-- 读 YAML 文件 → `map[string]interface{}`，提供线程安全的 `Get/Set/Keys/Merge` 等操作，并带有默认全局实例。
+- 读 YAML 文件 → `map[string]any`，提供线程安全的 `Get/Set/Keys/Merge` 等操作，并带有默认全局实例。
 
 **关键类型与函数**
 - `type Config`：内部使用 `sync.RWMutex` 保护 `data`（[config.go](file:///workspace/config/config.go#L11-L15)）

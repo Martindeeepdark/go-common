@@ -8,9 +8,9 @@ import (
 // Cache defines the cache interface
 type Cache interface {
 	// Get retrieves a value from cache
-	Get(ctx context.Context, key string, dest interface{}) error
+	Get(ctx context.Context, key string, dest any) error
 	// Set stores a value in cache
-	Set(ctx context.Context, key string, value interface{}, ttl time.Duration) error
+	Set(ctx context.Context, key string, value any, ttl time.Duration) error
 	// Delete removes a value from cache
 	Delete(ctx context.Context, key string) error
 	// Exists checks if a key exists in cache
@@ -22,13 +22,13 @@ type Cache interface {
 // HashCache defines hash operations (like Redis HGET/HSET)
 type HashCache interface {
 	// HGet retrieves a field value from a hash
-	HGet(ctx context.Context, key, field string, dest interface{}) error
+	HGet(ctx context.Context, key, field string, dest any) error
 	// HSet sets a field value in a hash
-	HSet(ctx context.Context, key, field string, value interface{}) error
+	HSet(ctx context.Context, key, field string, value any) error
 	// HDel removes a field from a hash
 	HDel(ctx context.Context, key, field string) error
 	// HGetAll retrieves all fields and values from a hash
-	HGetAll(ctx context.Context, key string) (map[string]interface{}, error)
+	HGetAll(ctx context.Context, key string) (map[string]any, error)
 	// HExists checks if a field exists in a hash
 	HExists(ctx context.Context, key, field string) (bool, error)
 }
@@ -36,29 +36,29 @@ type HashCache interface {
 // ListCache defines list operations (like Redis LPUSH/RPOP)
 type ListCache interface {
 	// LPush pushes a value to the left of a list
-	LPush(ctx context.Context, key string, values ...interface{}) error
+	LPush(ctx context.Context, key string, values ...any) error
 	// RPush pushes a value to the right of a list
-	RPush(ctx context.Context, key string, values ...interface{}) error
+	RPush(ctx context.Context, key string, values ...any) error
 	// LPop pops a value from the left of a list
-	LPop(ctx context.Context, key string, dest interface{}) error
+	LPop(ctx context.Context, key string, dest any) error
 	// RPop pops a value from the right of a list
-	RPop(ctx context.Context, key string, dest interface{}) error
+	RPop(ctx context.Context, key string, dest any) error
 	// LLen returns the length of a list
 	LLen(ctx context.Context, key string) (int64, error)
 	// LRange retrieves a range of elements from a list
-	LRange(ctx context.Context, key string, start, stop int64, dest interface{}) error
+	LRange(ctx context.Context, key string, start, stop int64, dest any) error
 }
 
 // SetCache defines set operations (like Redis SADD/SMEMBERS)
 type SetCache interface {
 	// SAdd adds members to a set
-	SAdd(ctx context.Context, key string, members ...interface{}) error
+	SAdd(ctx context.Context, key string, members ...any) error
 	// SRem removes members from a set
-	SRem(ctx context.Context, key string, members ...interface{}) error
+	SRem(ctx context.Context, key string, members ...any) error
 	// SMembers retrieves all members of a set
-	SMembers(ctx context.Context, key string, dest interface{}) error
+	SMembers(ctx context.Context, key string, dest any) error
 	// SIsMember checks if a member is in a set
-	SIsMember(ctx context.Context, key string, member interface{}) (bool, error)
+	SIsMember(ctx context.Context, key string, member any) (bool, error)
 	// SCard returns the number of members in a set
 	SCard(ctx context.Context, key string) (int64, error)
 }
@@ -68,19 +68,19 @@ type SortedSetCache interface {
 	// ZAdd adds members with scores to a sorted set
 	ZAdd(ctx context.Context, key string, members ...*ScoredMember) error
 	// ZRem removes members from a sorted set
-	ZRem(ctx context.Context, key string, members ...interface{}) error
+	ZRem(ctx context.Context, key string, members ...any) error
 	// ZRange retrieves members by rank range
-	ZRange(ctx context.Context, key string, start, stop int64, dest interface{}) error
+	ZRange(ctx context.Context, key string, start, stop int64, dest any) error
 	// ZRangeByScore retrieves members by score range
-	ZRangeByScore(ctx context.Context, key string, min, max float64, dest interface{}) error
+	ZRangeByScore(ctx context.Context, key string, min, max float64, dest any) error
 	// ZScore returns the score of a member
-	ZScore(ctx context.Context, key string, member interface{}) (float64, error)
+	ZScore(ctx context.Context, key string, member any) (float64, error)
 }
 
 // ScoredMember represents a member with a score in a sorted set
 type ScoredMember struct {
-	Member interface{} `json:"member"`
-	Score  float64     `json:"score"`
+	Member any     `json:"member"`
+	Score  float64 `json:"score"`
 }
 
 // Lock defines the distributed lock interface

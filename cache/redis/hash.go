@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-func (c *Client) HGet(ctx context.Context, key, field string, dest interface{}) error {
+func (c *Client) HGet(ctx context.Context, key, field string, dest any) error {
 	val, err := c.rdb.HGet(ctx, key, field).Result()
 	if err != nil {
 		return fmt.Errorf("cache hget %s.%s: %w", key, field, err)
@@ -14,7 +14,7 @@ func (c *Client) HGet(ctx context.Context, key, field string, dest interface{}) 
 	return unmarshal(val, dest)
 }
 
-func (c *Client) HSet(ctx context.Context, key, field string, value interface{}) error {
+func (c *Client) HSet(ctx context.Context, key, field string, value any) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return fmt.Errorf("cache hset %s.%s: %w", key, field, err)
@@ -26,14 +26,14 @@ func (c *Client) HDel(ctx context.Context, key, field string) error {
 	return c.rdb.HDel(ctx, key, field).Err()
 }
 
-func (c *Client) HGetAll(ctx context.Context, key string) (map[string]interface{}, error) {
+func (c *Client) HGetAll(ctx context.Context, key string) (map[string]any, error) {
 	result, err := c.rdb.HGetAll(ctx, key).Result()
 	if err != nil {
 		return nil, fmt.Errorf("cache hgetall %s: %w", key, err)
 	}
-	m := make(map[string]interface{}, len(result))
+	m := make(map[string]any, len(result))
 	for k, v := range result {
-		var val interface{}
+		var val any
 		if err := json.Unmarshal([]byte(v), &val); err != nil {
 			m[k] = v
 		} else {

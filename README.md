@@ -12,6 +12,7 @@
 - ✅ **缓存抽象** (cache) - 统一的缓存接口（简单缓存、Hash、List、Set、有序集合）
 - ✅ **配置管理** (config) - YAML 配置文件加载
 - ✅ **任务组** (taskgroup) - Goroutine 管理和错误处理
+- ✅ **异步队列** (queue) - 带租约、重试、失败结算与链路追踪的异步任务队列（Redis 驱动）
 - ✅ **语言工具** (lang) - 丰富的类型转换、切片、Map 等工具函数
 - ✅ **Mock 支持** - 集成 gomock 用于单元测试
 
@@ -117,12 +118,12 @@ import "common/cache/defs"
 // 脚手架实现这个接口
 type MyCache struct{}
 
-func (c *MyCache) Get(ctx context.Context, key string, dest interface{}) error {
+func (c *MyCache) Get(ctx context.Context, key string, dest any) error {
     // 实现获取逻辑
     return nil
 }
 
-func (c *MyCache) Set(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+func (c *MyCache) Set(ctx context.Context, key string, value any, ttl time.Duration) error {
     // 实现设置逻辑
     return nil
 }
@@ -167,6 +168,25 @@ producer, _ := impl.NewProducer("localhost:4150", "topic", "group", 3)
 producer.Send(ctx, []byte("message"))
 ```
 
+### 异步队列 (queue)
+
+```go
+import (
+    "common/queue"
+    "common/queue/redisqueue"
+)
+
+// 生产者进程
+q, _ := queue.New(redisqueue.New(rdb, "app:prod"), InvoiceJob{})
+queue.SetDefault(q)
+id, err := q.Dispatch(ctx, InvoiceJob{InvoiceID: 42})
+
+// worker 进程
+err = q.Worker("default").WithConcurrency(4).Run(ctx)
+```
+
+投递、领取、续租、重试与失败结算的细节见 [queue/README.md](queue/README.md)。
+
 ### 语言工具 (lang)
 
 ```go
@@ -205,6 +225,8 @@ common/
 │   └── defs/         # 缓存接口定义
 ├── config/           # 配置管理
 ├── taskgroup/        # 任务组管理
+├── queue/            # 异步队列
+│   └── redisqueue/   # Redis 驱动
 ├── lang/             # 语言工具
 │   ├── conv/         # 类型转换
 │   ├── ptr/          # 指针工具

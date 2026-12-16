@@ -151,72 +151,72 @@ func L() FullLogger {
 }
 
 // Trace logs a message at TraceLevel
-func (z *zapLogger) Trace(v ...interface{}) {
+func (z *zapLogger) Trace(v ...any) {
 	z.sugar.Debug(fmt.Sprint(v...))
 }
 
 // Debug logs a message at DebugLevel
-func (z *zapLogger) Debug(v ...interface{}) {
+func (z *zapLogger) Debug(v ...any) {
 	z.sugar.Debug(v...)
 }
 
 // Info logs a message at InfoLevel
-func (z *zapLogger) Info(v ...interface{}) {
+func (z *zapLogger) Info(v ...any) {
 	z.sugar.Info(v...)
 }
 
 // Notice logs a message at NoticeLevel (mapped to Warn in zap)
-func (z *zapLogger) Notice(v ...interface{}) {
+func (z *zapLogger) Notice(v ...any) {
 	z.sugar.Warn(v...)
 }
 
 // Warn logs a message at WarnLevel
-func (z *zapLogger) Warn(v ...interface{}) {
+func (z *zapLogger) Warn(v ...any) {
 	z.sugar.Warn(v...)
 }
 
 // Error logs a message at ErrorLevel
-func (z *zapLogger) Error(v ...interface{}) {
+func (z *zapLogger) Error(v ...any) {
 	z.sugar.Error(v...)
 }
 
 // Fatal logs a message at FatalLevel and exits
-func (z *zapLogger) Fatal(v ...interface{}) {
+func (z *zapLogger) Fatal(v ...any) {
 	z.sugar.Fatal(v...)
 }
 
 // Tracef logs a formatted message at TraceLevel
-func (z *zapLogger) Tracef(format string, v ...interface{}) {
+func (z *zapLogger) Tracef(format string, v ...any) {
 	z.sugar.Debugf(format, v...)
 }
 
 // Debugf logs a formatted message at DebugLevel
-func (z *zapLogger) Debugf(format string, v ...interface{}) {
+func (z *zapLogger) Debugf(format string, v ...any) {
 	z.sugar.Debugf(format, v...)
 }
 
 // Infof logs a formatted message at InfoLevel
-func (z *zapLogger) Infof(format string, v ...interface{}) {
+func (z *zapLogger) Infof(format string, v ...any) {
 	z.sugar.Infof(format, v...)
 }
 
 // Noticef logs a formatted message at NoticeLevel
-func (z *zapLogger) Noticef(format string, v ...interface{}) {
+func (z *zapLogger) Noticef(format string, v ...any) {
 	z.sugar.Warnf(format, v...)
 }
 
 // Warnf logs a formatted message at WarnLevel
-func (z *zapLogger) Warnf(format string, v ...interface{}) {
+func (z *zapLogger) Warnf(format string, v ...any) {
 	z.sugar.Warnf(format, v...)
 }
 
 // Errorf logs a formatted message at ErrorLevel
-func (z *zapLogger) Errorf(format string, v ...interface{}) {
+func (z *zapLogger) Errorf(format string, v ...any) {
 	z.sugar.Errorf(format, v...)
 }
 
 // Fatalf logs a formatted message at FatalLevel and exits
-func (z *zapLogger) Fatalf(format string, v ...interface{}) {
+func (z *zapLogger) Fatalf(format string, v ...any) {
 	z.sugar.Fatalf(format, v...)
 }
 
@@ -237,37 +237,37 @@ func (z *zapLogger) withTraceID(ctx context.Context) *zap.SugaredLogger {
 }
 
 // CtxTracef logs a formatted message with context at TraceLevel
-func (z *zapLogger) CtxTracef(ctx context.Context, format string, v ...interface{}) {
+func (z *zapLogger) CtxTracef(ctx context.Context, format string, v ...any) {
 	z.withTraceID(ctx).Debugf(format, v...)
 }
 
 // CtxDebugf logs a formatted message with context at DebugLevel
-func (z *zapLogger) CtxDebugf(ctx context.Context, format string, v ...interface{}) {
+func (z *zapLogger) CtxDebugf(ctx context.Context, format string, v ...any) {
 	z.withTraceID(ctx).Debugf(format, v...)
 }
 
 // CtxInfof logs a formatted message with context at InfoLevel
-func (z *zapLogger) CtxInfof(ctx context.Context, format string, v ...interface{}) {
+func (z *zapLogger) CtxInfof(ctx context.Context, format string, v ...any) {
 	z.withTraceID(ctx).Infof(format, v...)
 }
 
 // CtxNoticef logs a formatted message with context at NoticeLevel
-func (z *zapLogger) CtxNoticef(ctx context.Context, format string, v ...interface{}) {
+func (z *zapLogger) CtxNoticef(ctx context.Context, format string, v ...any) {
 	z.withTraceID(ctx).Warnf(format, v...)
 }
 
 // CtxWarnf logs a formatted message with context at WarnLevel
-func (z *zapLogger) CtxWarnf(ctx context.Context, format string, v ...interface{}) {
+func (z *zapLogger) CtxWarnf(ctx context.Context, format string, v ...any) {
 	z.withTraceID(ctx).Warnf(format, v...)
 }
 
 // CtxErrorf logs a formatted message with context at ErrorLevel
-func (z *zapLogger) CtxErrorf(ctx context.Context, format string, v ...interface{}) {
+func (z *zapLogger) CtxErrorf(ctx context.Context, format string, v ...any) {
 	z.withTraceID(ctx).Errorf(format, v...)
 }
 
 // CtxFatalf logs a formatted message with context at FatalLevel and exits
-func (z *zapLogger) CtxFatalf(ctx context.Context, format string, v ...interface{}) {
+func (z *zapLogger) CtxFatalf(ctx context.Context, format string, v ...any) {
 	z.withTraceID(ctx).Fatalf(format, v...)
 }
 
@@ -277,7 +277,7 @@ func (z *zapLogger) SetLevel(level Level) {
 }
 
 // SetOutput sets the output destination
-func (z *zapLogger) SetOutput(output interface{}) {
+func (z *zapLogger) SetOutput(output any) {
 	// This would require recreating the logger, simplified for now
 	// In production, you might want to implement this properly
 }
@@ -311,87 +311,87 @@ func isIgnorableSyncError(err error) bool {
 
 // Helper functions for quick access
 
-func Trace(v ...interface{}) {
+func Trace(v ...any) {
 	L().Trace(v...)
 }
 
-func Debug(v ...interface{}) {
+func Debug(v ...any) {
 	L().Debug(v...)
 }
 
-func Info(v ...interface{}) {
+func Info(v ...any) {
 	L().Info(v...)
 }
 
-func Notice(v ...interface{}) {
+func Notice(v ...any) {
 	L().Notice(v...)
 }
 
-func Warn(v ...interface{}) {
+func Warn(v ...any) {
 	L().Warn(v...)
 }
 
-func Error(v ...interface{}) {
+func Error(v ...any) {
 	L().Error(v...)
 }
 
-func Fatal(v ...interface{}) {
+func Fatal(v ...any) {
 	L().Fatal(v...)
 }
 
-func Tracef(format string, v ...interface{}) {
+func Tracef(format string, v ...any) {
 	L().Tracef(format, v...)
 }
 
-func Debugf(format string, v ...interface{}) {
+func Debugf(format string, v ...any) {
 	L().Debugf(format, v...)
 }
 
-func Infof(format string, v ...interface{}) {
+func Infof(format string, v ...any) {
 	L().Infof(format, v...)
 }
 
-func Noticef(format string, v ...interface{}) {
+func Noticef(format string, v ...any) {
 	L().Noticef(format, v...)
 }
 
-func Warnf(format string, v ...interface{}) {
+func Warnf(format string, v ...any) {
 	L().Warnf(format, v...)
 }
 
-func Errorf(format string, v ...interface{}) {
+func Errorf(format string, v ...any) {
 	L().Errorf(format, v...)
 }
 
-func Fatalf(format string, v ...interface{}) {
+func Fatalf(format string, v ...any) {
 	L().Fatalf(format, v...)
 }
 
-func CtxTracef(ctx context.Context, format string, v ...interface{}) {
+func CtxTracef(ctx context.Context, format string, v ...any) {
 	L().CtxTracef(ctx, format, v...)
 }
 
-func CtxDebugf(ctx context.Context, format string, v ...interface{}) {
+func CtxDebugf(ctx context.Context, format string, v ...any) {
 	L().CtxDebugf(ctx, format, v...)
 }
 
-func CtxInfof(ctx context.Context, format string, v ...interface{}) {
+func CtxInfof(ctx context.Context, format string, v ...any) {
 	L().CtxInfof(ctx, format, v...)
 }
 
-func CtxNoticef(ctx context.Context, format string, v ...interface{}) {
+func CtxNoticef(ctx context.Context, format string, v ...any) {
 	L().CtxNoticef(ctx, format, v...)
 }
 
-func CtxWarnf(ctx context.Context, format string, v ...interface{}) {
+func CtxWarnf(ctx context.Context, format string, v ...any) {
 	L().CtxWarnf(ctx, format, v...)
 }
 
-func CtxErrorf(ctx context.Context, format string, v ...interface{}) {
+func CtxErrorf(ctx context.Context, format string, v ...any) {
 	L().CtxErrorf(ctx, format, v...)
 }
 
-func CtxFatalf(ctx context.Context, format string, v ...interface{}) {
+func CtxFatalf(ctx context.Context, format string, v ...any) {
 	L().CtxFatalf(ctx, format, v...)
 }
 
@@ -453,7 +453,7 @@ func (h *zapSlogHandler) Handle(ctx context.Context, record slog.Record) error {
 
 func (h *zapSlogHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	// 将 attrs 转换为 zap fields
-	var args []interface{}
+	var args []any
 	for _, attr := range attrs {
 		args = append(args, attr.Key, attr.Value.Any())
 	}
