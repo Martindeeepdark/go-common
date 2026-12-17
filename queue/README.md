@@ -25,7 +25,8 @@ Register job prototypes as struct values. The name comes from `JobName()` or fro
 - Return nil on success, an error to retry, `queue.Fail(err)` for a permanent failure. Panics are caught and retried as `PanicError`.
 - `Tries` includes the first execution. `Backoff` is indexed by attempt and the last entry repeats.
 - `RetryFor` bounds the retry window from dispatch time. A message reserved after the window settles as failed without running; a backoff that would end past the window settles immediately instead of waiting for another delivery.
-- `Failed(ctx, err)` on the job runs at the final failure, whether from exhausted retries, a permanent error or an expired window. The message is acknowledged only after `Failed` returns nil. When it errors, the message is redelivered after 10 seconds and the settlement runs again, so the business write must be idempotent.
+- `Timeout` is enforced by the worker: a Handle that swallows the deadline and returns nil still counts as a failed execution.
+- `Failed(ctx, err)` on the job runs at the final failure, whether from exhausted retries, a permanent error or an expired window. The message is acknowledged only after `Failed` returns nil. Before the settlement runs, the message is marked settle-only, so a settlement that errors or a process that crashes mid-settlement leads to a redelivery that settles again without executing Handle; the business write must still be idempotent.
 - A payload that cannot be decoded and a job name that is not registered are logged and dropped: they can never succeed.
 - Use `queue.FromContext(ctx)` inside `Handle` for the job ID, name, queue, attempt and trace ID.
 
@@ -37,9 +38,9 @@ Dispatch starts a `queue.dispatch` producer span, injects a W3C traceparent into
 
 ## Redis layout
 
-Each queue is `<prefix>:queues:{<name>}` with a payload hash, an available list (FIFO), a delayed sorted set, a reserved list, a lease sorted set, an attempt hash and a notify list for blocked workers.
+Each queue is `<prefix>:queues:{<name>}` with a payload hash, an available list (FIFO), a delayed sorted set, a reserved list, a lease sorted set, an attempt hash, an owner-token hash and a notify list for blocked workers.
 
-Push, reserve, renew, release and delete are single Lua scripts. Reserving migrates due delayed messages, recovers expired leases, pops the oldest available ID, increments its attempt count, writes the lease and registers the reservation in one step, so an interruption cannot leave a message popped without a lease. The attempt count is the owner token: renew, release and delete check it and the lease, so a worker whose lease was recovered cannot execute or settle the message a second time.
+Push, reserve, renew, release and delete are single Lua scripts. Reserving migrates due delayed messages, recovers expired leases, pops the oldest available ID, increments its attempt count, writes the lease and registers the reservation in one step, so an interruption cannot leave a message popped without a lease. Every reservation carries a fresh random lease token: renew, release and delete check that token and the lease, so a worker whose lease was recovered cannot execute or settle the message a second time — including when the same job ID was dispatched again after the earlier message completed.
 
 Idle workers block on the notify list instead of polling, with a 2 second default. When no message arrives they take one more look so a delayed message that became due during the wait is picked up.
 
@@ -53,4 +54,4 @@ err := q.Driver().(*redisqueue.Client).Ping(ctx)
 
 ## Tests
 
-Run `go test -race ./queue/...`. Tests run the Redis driver against miniredis, including dispatch, reservation, lease recovery, delayed release, wake-up on push and a worker executing a dispatched job.
+Run `go test -race ./queue/...`. Tests run the Redis driver against miniredis, including dispatch, reservation, lease recovery, delayed release, wake-up on push, a stale reservation facing a re-dispatched message with the same ID, a worker executing a dispatched job, settle-only redelivery and a timeout swallowed by Handle.

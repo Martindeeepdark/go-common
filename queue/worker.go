@@ -158,11 +158,28 @@ func (w *Worker) process(ctx context.Context, reserved Reservation) {
 	}
 
 	// Final failure: exhausted retries, permanent error, undecodable job,
-	// expired window or a backoff that runs past the window. Run the Failed
-	// settlement and drop the message only after the settlement is written.
-	// When writing fails, keep the message and redeliver it shortly; the next
-	// reservation is over the attempt budget and enters the settlement again
-	// until the failed state is written.
+	// expired window or a backoff that runs past the window. The message is
+	// marked settle-only before the settlement runs: whether the settlement
+	// write fails and the message is redelivered, or the process crashes
+	// mid-settlement and the lease is recovered, the next reservation reports
+	// an exhausted attempt budget and enters the settlement again — Handle
+	// never runs a second time.
+	doomCtx, cancelDoom := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
+	doomed, doomErr := reserved.Doom(doomCtx, def.options.tries()+1)
+	cancelDoom()
+	if doomErr != nil {
+		// The mark could not be written. Execution may repeat on redelivery,
+		// bounded by Tries as the attempt count keeps growing.
+		logs.L().CtxWarnf(ctx, "queue: settle-only mark failed name=%s id=%s: %v", def.name, p.ID, doomErr)
+	} else if !doomed {
+		logs.L().CtxWarnf(ctx, "queue: job lease lost before settlement name=%s id=%s", def.name, p.ID)
+		return
+	}
+
+	// Run the Failed settlement and drop the message only after the
+	// settlement is written. When writing fails, keep the message and
+	// redeliver it shortly; the next reservation is over the attempt budget
+	// and enters the settlement again until the failed state is written.
 	if def.hasFailed {
 		if err := w.failed(ctx, def, p, runErr); err != nil {
 			sctx, cancel := settleCtx()
@@ -240,9 +257,10 @@ func (w *Worker) execute(ctx context.Context, def definition, p *payload, reserv
 	if lostLease.Load() {
 		return &LeaseLostError{ID: p.ID}
 	}
-	if err != nil && ctxCause != nil && !errors.Is(ctxCause, context.Canceled) {
+	if ctxCause != nil && !errors.Is(ctxCause, context.Canceled) {
 		// The execution was interrupted by the timeout. Report the timeout
-		// cause so failures stay easy to classify.
+		// cause so failures stay easy to classify — also when Handle already
+		// returned nil, otherwise a timed-out job looks successful.
 		return ctxCause
 	}
 	return err

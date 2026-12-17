@@ -84,6 +84,16 @@ func (r *fakeReservation) Delete(context.Context) (bool, error) {
 
 func (r *fakeReservation) Release(context.Context, time.Duration) (bool, error) { return true, nil }
 
+func (r *fakeReservation) Doom(_ context.Context, attempts int) (bool, error) {
+	r.driver.mu.Lock()
+	defer r.driver.mu.Unlock()
+	if r.driver.attempts[r.id] != r.attempts {
+		return false, nil
+	}
+	r.driver.attempts[r.id] = attempts
+	return true, nil
+}
+
 // runOnce reserves and executes one message.
 func runOnce(t *testing.T, q *Queue, queueName string) {
 	t.Helper()
@@ -395,6 +405,113 @@ func TestFailedSettleErrorKeepsMessage(t *testing.T) {
 	}
 	if exists, _ := driver.Exists(context.Background(), "test", "job-settle"); exists {
 		t.Fatalf("the message must be dropped after the settlement succeeds")
+	}
+}
+
+// permanentSettleJob fails every execution permanently; whether its failure
+// settlement can be written is controlled by failSettling.
+type permanentSettleJob struct {
+	Name string `json:"name"`
+}
+
+func (j permanentSettleJob) Handle(context.Context) error {
+	counterOf(j.Name).incHandled()
+	return Fail(errors.New("permanent boom"))
+}
+
+func (j permanentSettleJob) Failed(context.Context, error) error {
+	if failSettling.Load() {
+		return errors.New("settlement write failed")
+	}
+	counterOf(j.Name).incFailed()
+	return nil
+}
+
+func (permanentSettleJob) JobOptions() Options {
+	return Options{Queue: "test", Tries: 3, Backoff: []time.Duration{0}}
+}
+
+func (j permanentSettleJob) JobName() string { return j.Name }
+
+// TestPermanentFailureWithFailingSettlementDoesNotReexecute covers a permanent
+// failure whose settlement write fails while attempts remain: the redelivered
+// message must settle without running Handle again.
+func TestPermanentFailureWithFailingSettlementDoesNotReexecute(t *testing.T) {
+	driver := newFakeDriver()
+	job := permanentSettleJob{Name: "test-permanent-settle"}
+	q, err := New(driver, job)
+	if err != nil {
+		t.Fatalf("new queue: %v", err)
+	}
+	if err := q.DispatchWithID(context.Background(), "job-perm", job); err != nil {
+		t.Fatalf("dispatch: %v", err)
+	}
+
+	failSettling.Store(true)
+	runOnce(t, q, "test")
+	runOnce(t, q, "test")
+
+	if handled, failed := counterOf(job.Name).counts(); handled != 1 || failed != 0 {
+		t.Fatalf("a redelivered permanent failure must not run Handle again, got %d/%d", handled, failed)
+	}
+	if exists, _ := driver.Exists(context.Background(), "test", "job-perm"); !exists {
+		t.Fatalf("the message must be kept while its settlement write fails")
+	}
+
+	failSettling.Store(false)
+	runOnce(t, q, "test")
+
+	if handled, failed := counterOf(job.Name).counts(); handled != 1 || failed != 1 {
+		t.Fatalf("expected one execution and one settlement in total, got %d/%d", handled, failed)
+	}
+	if exists, _ := driver.Exists(context.Background(), "test", "job-perm"); exists {
+		t.Fatalf("the message must be dropped after the settlement succeeds")
+	}
+}
+
+// timeoutJob swallows the execution timeout and returns nil, so the worker
+// must detect the deadline itself.
+type timeoutJob struct {
+	Name string `json:"name"`
+}
+
+func (j timeoutJob) Handle(ctx context.Context) error {
+	counterOf(j.Name).incHandled()
+	<-ctx.Done()
+	return nil
+}
+
+func (j timeoutJob) Failed(context.Context, error) error {
+	counterOf(j.Name).incFailed()
+	return nil
+}
+
+func (timeoutJob) JobOptions() Options {
+	return Options{Queue: "test", Tries: 1, Timeout: 50 * time.Millisecond}
+}
+
+func (j timeoutJob) JobName() string { return j.Name }
+
+// TestTimedOutJobReturningNilIsFailure covers a Handle that swallows the
+// timeout and returns nil: the execution must still be judged as failed.
+func TestTimedOutJobReturningNilIsFailure(t *testing.T) {
+	driver := newFakeDriver()
+	job := timeoutJob{Name: "test-timeout-nil"}
+	q, err := New(driver, job)
+	if err != nil {
+		t.Fatalf("new queue: %v", err)
+	}
+	if err := q.DispatchWithID(context.Background(), "job-timeout", job); err != nil {
+		t.Fatalf("dispatch: %v", err)
+	}
+
+	runOnce(t, q, "test")
+
+	if handled, failed := counterOf(job.Name).counts(); handled != 1 || failed != 1 {
+		t.Fatalf("a timed-out execution must settle as failed, got %d executions %d settlements", handled, failed)
+	}
+	if exists, _ := driver.Exists(context.Background(), "test", "job-timeout"); exists {
+		t.Fatalf("the message must be dropped after the settlement")
 	}
 }
 

@@ -132,6 +132,78 @@ func TestStaleReservationCannotSettle(t *testing.T) {
 	}
 }
 
+// TestStaleReservationCannotSettleNewMessageWithSameID covers the ownership
+// ABA: a task with ID X is executed and acknowledged, the same ID is
+// dispatched again, and a worker holding the stale first reservation (same
+// attempt count as the new message's first reservation) must not be able to
+// settle the new message.
+func TestStaleReservationCannotSettleNewMessageWithSameID(t *testing.T) {
+	c, clk := newTestClient(t)
+	ctx := context.Background()
+	if _, err := c.Push(ctx, "default", "job-1", []byte("payload"), 0); err != nil {
+		t.Fatalf("push: %v", err)
+	}
+
+	stale := reserveOne(t, c)
+	clk.advance(queue.Lease + time.Second)
+
+	fresh := reserveOne(t, c)
+	if fresh.Attempts() != 2 {
+		t.Fatalf("expected the second attempt, got %d", fresh.Attempts())
+	}
+	if ok, err := fresh.Delete(ctx); err != nil || !ok {
+		t.Fatalf("the recovered reservation must acknowledge: ok=%v err=%v", ok, err)
+	}
+
+	if ok, err := c.Push(ctx, "default", "job-1", []byte("payload-2"), 0); err != nil || !ok {
+		t.Fatalf("re-dispatch of the same ID: ok=%v err=%v", ok, err)
+	}
+	next := reserveOne(t, c)
+	if next.Attempts() != 1 {
+		t.Fatalf("the re-dispatched message must start at attempt 1, got %d", next.Attempts())
+	}
+
+	if ok, err := stale.Delete(ctx); err != nil || ok {
+		t.Fatalf("a stale reservation must not acknowledge the new message: ok=%v err=%v", ok, err)
+	}
+	if ok, err := stale.Renew(ctx); err != nil || ok {
+		t.Fatalf("a stale reservation must not renew the new message: ok=%v err=%v", ok, err)
+	}
+	if ok, err := stale.Release(ctx, 0); err != nil || ok {
+		t.Fatalf("a stale reservation must not release the new message: ok=%v err=%v", ok, err)
+	}
+	if exists, _ := c.Exists(ctx, "default", "job-1"); !exists {
+		t.Fatalf("the new message must survive the stale settlement")
+	}
+}
+
+// TestDoomCapsAttemptsForNextReservation covers the settle-only mark: after
+// Doom the next reservation reports an exhausted attempt budget, and the
+// current owner still settles normally.
+func TestDoomCapsAttemptsForNextReservation(t *testing.T) {
+	c, _ := newTestClient(t)
+	ctx := context.Background()
+	if _, err := c.Push(ctx, "default", "job-1", []byte("payload"), 0); err != nil {
+		t.Fatalf("push: %v", err)
+	}
+
+	reserved := reserveOne(t, c)
+	if ok, err := reserved.Doom(ctx, 4); err != nil || !ok {
+		t.Fatalf("doom: ok=%v err=%v", ok, err)
+	}
+	if ok, err := reserved.Release(ctx, 0); err != nil || !ok {
+		t.Fatalf("release: ok=%v err=%v", ok, err)
+	}
+
+	next := reserveOne(t, c)
+	if next.Attempts() <= 4 {
+		t.Fatalf("a doomed message must report an exhausted budget, got attempt %d", next.Attempts())
+	}
+	if ok, err := next.Delete(ctx); err != nil || !ok {
+		t.Fatalf("the current reservation must still settle: ok=%v err=%v", ok, err)
+	}
+}
+
 func TestRenewExtendsLease(t *testing.T) {
 	c, clk := newTestClient(t)
 	ctx := context.Background()

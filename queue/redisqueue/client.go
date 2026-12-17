@@ -8,14 +8,15 @@
 //	:delayed   ZSet   job_id -> earliest delivery time in milliseconds
 //	:reserved  List   job IDs currently reserved by a worker
 //	:leases    ZSet   job_id -> lease expiry in milliseconds
-//	:attempts  Hash   job_id -> reservation count, also the owner token
+//	:attempts  Hash   job_id -> reservation count
+//	:owners    Hash   job_id -> lease token of the current reservation
 //	:notify    List   wake-up tokens consumed by BLPop of idle workers
 //
 // Reserving (migrating due messages, recovering expired leases, popping the
 // ID, reading the payload, counting the attempt and writing the lease) runs in
-// one Lua script. Renew, release and delete verify the attempt count as the
-// owner token, so competing workers cannot execute, settle or lose the same
-// message twice.
+// one Lua script. Every reservation carries a random lease token; renew,
+// release and delete verify that token, so competing workers cannot execute,
+// settle or lose the same message twice.
 package redisqueue
 
 import (
@@ -74,6 +75,7 @@ type keys struct {
 	reserved  string
 	leases    string
 	attempts  string
+	owners    string
 	notify    string
 }
 
@@ -86,6 +88,7 @@ func (c *Client) keysOf(queue string) keys {
 		reserved:  base + ":reserved",
 		leases:    base + ":leases",
 		attempts:  base + ":attempts",
+		owners:    base + ":owners",
 		notify:    base + ":notify",
 	}
 }

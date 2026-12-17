@@ -2,6 +2,8 @@ package redisqueue
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -43,7 +45,7 @@ func (c *Client) Exists(ctx context.Context, queueName string, id queue.JobID) (
 func (c *Client) Clear(ctx context.Context, queueName string) (int64, error) {
 	k := c.keysOf(queueName)
 	n, err := clearScript.Run(ctx, c.rdb, []string{
-		k.payloads, k.available, k.delayed, k.reserved, k.leases, k.attempts, k.notify,
+		k.payloads, k.available, k.delayed, k.reserved, k.leases, k.attempts, k.owners, k.notify,
 	}).Int64()
 	if err != nil {
 		return 0, fmt.Errorf("redisqueue: clear queue %s: %w", queueName, err)
@@ -60,6 +62,7 @@ type Reservation struct {
 	id       queue.JobID
 	payload  []byte
 	attempts int
+	token    string
 }
 
 // ID returns the job ID.
@@ -76,13 +79,12 @@ func (r *Reservation) Payload() []byte { return r.payload }
 func (r *Reservation) Attempts() int { return r.attempts }
 
 // Renew extends the lease. It returns false when this reservation no longer
-// owns the message, either because the lease expired and another worker
-// recovered it or because the attempt count changed.
+// owns the message, because the lease expired and another worker recovered it.
 func (r *Reservation) Renew(ctx context.Context) (bool, error) {
 	expiry := r.now().Add(queue.Lease).UnixMilli()
 	n, err := renewScript.Run(ctx, r.rdb, []string{
-		r.keys.attempts, r.keys.leases,
-	}, string(r.id), r.attempts, expiry).Int()
+		r.keys.owners, r.keys.leases,
+	}, string(r.id), r.token, expiry).Int()
 	if err != nil {
 		return false, fmt.Errorf("redisqueue: renew lease of %s: %w", r.id, err)
 	}
@@ -93,10 +95,24 @@ func (r *Reservation) Renew(ctx context.Context) (bool, error) {
 // the message now, in which case this execution must not settle it.
 func (r *Reservation) Delete(ctx context.Context) (bool, error) {
 	n, err := deleteScript.Run(ctx, r.rdb, []string{
-		r.keys.attempts, r.keys.leases, r.keys.payloads, r.keys.reserved,
-	}, string(r.id), r.attempts).Int()
+		r.keys.owners, r.keys.leases, r.keys.payloads, r.keys.attempts, r.keys.reserved,
+	}, string(r.id), r.token).Int()
 	if err != nil {
 		return false, fmt.Errorf("redisqueue: acknowledge %s: %w", r.id, err)
+	}
+	return n == 1, nil
+}
+
+// Doom marks the message as settle-only: it caps the attempt count at
+// attempts, so every later reservation reports an exhausted budget and the
+// worker goes straight to the failure settlement without executing the job
+// again. It returns false when this reservation no longer owns the message.
+func (r *Reservation) Doom(ctx context.Context, attempts int) (bool, error) {
+	n, err := doomScript.Run(ctx, r.rdb, []string{
+		r.keys.owners, r.keys.leases, r.keys.attempts,
+	}, string(r.id), r.token, attempts).Int()
+	if err != nil {
+		return false, fmt.Errorf("redisqueue: doom %s: %w", r.id, err)
 	}
 	return n == 1, nil
 }
@@ -109,8 +125,8 @@ func (r *Reservation) Release(ctx context.Context, delay time.Duration) (bool, e
 		readyAt = r.now().Add(delay).UnixMilli()
 	}
 	n, err := releaseScript.Run(ctx, r.rdb, []string{
-		r.keys.attempts, r.keys.leases, r.keys.payloads, r.keys.reserved, r.keys.available, r.keys.delayed, r.keys.notify,
-	}, string(r.id), r.attempts, readyAt).Int()
+		r.keys.owners, r.keys.leases, r.keys.payloads, r.keys.reserved, r.keys.available, r.keys.delayed, r.keys.notify,
+	}, string(r.id), r.token, readyAt).Int()
 	if err != nil {
 		return false, fmt.Errorf("redisqueue: release %s: %w", r.id, err)
 	}
@@ -180,9 +196,13 @@ func (c *Client) take(ctx context.Context, queueName string, poppedNotify bool) 
 	if poppedNotify {
 		popped = 1
 	}
+	token, err := newLeaseToken()
+	if err != nil {
+		return nil, fmt.Errorf("redisqueue: reserve from queue %s: %w", queueName, err)
+	}
 	res, err := takeScript.Run(ctx, c.rdb, []string{
-		k.payloads, k.available, k.delayed, k.leases, k.attempts, k.reserved, k.notify,
-	}, c.now().UnixMilli(), int64(queue.Lease/time.Millisecond), popped).Result()
+		k.payloads, k.available, k.delayed, k.leases, k.attempts, k.reserved, k.notify, k.owners,
+	}, c.now().UnixMilli(), int64(queue.Lease/time.Millisecond), popped, token).Result()
 	if errors.Is(err, goredis.Nil) {
 		return nil, nil
 	}
@@ -211,7 +231,19 @@ func (c *Client) take(ctx context.Context, queueName string, poppedNotify bool) 
 		id:       queue.JobID(id),
 		payload:  []byte(payload),
 		attempts: attempts,
+		token:    token,
 	}, nil
+}
+
+// newLeaseToken returns the random ownership token of one reservation. Every
+// reservation gets its own token, so a stale worker that reserved an earlier
+// message with the same ID cannot settle the new one.
+func newLeaseToken() (string, error) {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("generate lease token: %w", err)
+	}
+	return hex.EncodeToString(buf), nil
 }
 
 // wait blocks on the notify token lists of all queues for at most blockFor and
