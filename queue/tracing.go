@@ -4,12 +4,6 @@ import (
 	"context"
 	"sync"
 
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/propagation"
-	oteltrace "go.opentelemetry.io/otel/trace"
-
 	"github.com/Martindeeepdark/go-common/logs"
 )
 
@@ -45,108 +39,57 @@ func (noopPropagator) Extract(ctx context.Context, _ map[string]string) context.
 	return ctx
 }
 
-// otelPropagator is the default Propagator. It deliberately uses the W3C
-// propagators directly instead of otel.GetTextMapPropagator so trace context
-// propagation works with the default global configuration.
-type otelPropagator struct{}
-
-var w3cPropagator = propagation.NewCompositeTextMapPropagator(
-	propagation.TraceContext{},
-	propagation.Baggage{},
-)
-
-func (otelPropagator) Inject(ctx context.Context, headers map[string]string) {
-	w3cPropagator.Inject(ctx, propagation.MapCarrier(headers))
-}
-
-func (otelPropagator) Extract(ctx context.Context, headers map[string]string) context.Context {
-	return w3cPropagator.Extract(ctx, propagation.MapCarrier(headers))
-}
-
-// startSpan starts a queue span with the global OpenTelemetry tracer
-// provider. When no provider is installed the span is a no-op.
-func startSpan(ctx context.Context, name string, kind oteltrace.SpanKind, info Info) (context.Context, oteltrace.Span) {
-	attrs := []attribute.KeyValue{
-		attribute.String("job.id", string(info.ID)),
-		attribute.String("job.name", info.Name),
-		attribute.String("queue.name", info.Queue),
-	}
-	if info.Attempt > 0 {
-		attrs = append(attrs, attribute.Int("job.attempt", info.Attempt))
-	}
-	return otel.Tracer("github.com/Martindeeepdark/go-common/queue").Start(ctx, name,
-		oteltrace.WithSpanKind(kind),
-		oteltrace.WithAttributes(attrs...),
-	)
-}
-
-func endSpan(span oteltrace.Span, err error) {
-	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-	}
-	span.End()
-}
-
-func defaultDispatchHook(ctx context.Context, info Info) (context.Context, func(error)) {
-	ctx, span := startSpan(ctx, "queue.dispatch", oteltrace.SpanKindProducer, info)
-	return ctx, func(err error) { endSpan(span, err) }
-}
-
-func defaultHandleHook(ctx context.Context, info Info) (context.Context, func(error)) {
-	ctx, span := startSpan(ctx, "queue.process", oteltrace.SpanKindConsumer, info)
-	return ctx, func(err error) { endSpan(span, err) }
+type traceConfig struct {
+	propagator Propagator
+	hooks      Hooks
 }
 
 var tracingState = struct {
-	mu         sync.RWMutex
-	propagator Propagator
-	hooks      Hooks
-}{
-	propagator: otelPropagator{},
-	hooks: Hooks{
-		Dispatch: defaultDispatchHook,
-		Handle:   defaultHandleHook,
-	},
+	sync.RWMutex
+	config traceConfig
+}{config: defaultTracing()}
+
+func newTraceConfig(p Propagator, h Hooks) traceConfig {
+	if p == nil {
+		p = noopPropagator{}
+	}
+	return traceConfig{p, h}
 }
 
-// SetTracing replaces the trace propagation and span hooks. Call it once
-// during startup. A nil propagator disables cross-process propagation; a zero
-// Hooks struct disables span creation.
+// SetTracing replaces the process default for queues without a local override.
 func SetTracing(propagator Propagator, hooks Hooks) {
-	tracingState.mu.Lock()
-	defer tracingState.mu.Unlock()
-	if propagator == nil {
-		propagator = noopPropagator{}
-	}
-	tracingState.propagator = propagator
-	tracingState.hooks = hooks
+	tracingState.Lock()
+	defer tracingState.Unlock()
+	tracingState.config = newTraceConfig(propagator, hooks)
+}
+
+// SetTracing overrides propagation and spans only for this queue. Pass nil
+// and Hooks{} to disable both while retaining log correlation IDs.
+func (q *Queue) SetTracing(propagator Propagator, hooks Hooks) {
+	cfg := newTraceConfig(propagator, hooks)
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.trace = &cfg
 }
 
 func tracing() (Propagator, Hooks) {
-	tracingState.mu.RLock()
-	defer tracingState.mu.RUnlock()
-	propagator := tracingState.propagator
-	if propagator == nil {
-		propagator = noopPropagator{}
-	}
-	return propagator, tracingState.hooks
+	tracingState.RLock()
+	defer tracingState.RUnlock()
+	return tracingState.config.propagator, tracingState.config.hooks
 }
 
-func startDispatchSpan(ctx context.Context, info Info) (context.Context, func(error)) {
-	_, hooks := tracing()
-	if hooks.Dispatch == nil {
-		return ctx, func(error) {}
+func (cfg *traceConfig) resolve() (Propagator, Hooks) {
+	if cfg == nil {
+		return tracing()
 	}
-	return hooks.Dispatch(ctx, info)
+	return cfg.propagator, cfg.hooks
 }
 
-func startHandleSpan(ctx context.Context, info Info) (context.Context, func(error)) {
-	_, hooks := tracing()
-	if hooks.Handle == nil {
+func startHook(ctx context.Context, info Info, hook func(context.Context, Info) (context.Context, func(error))) (context.Context, func(error)) {
+	if hook == nil {
 		return ctx, func(error) {}
 	}
-	return hooks.Handle(ctx, info)
+	return hook(ctx, info)
 }
 
 // traceIDOf returns the trace ID attached to ctx, preferring the ID stored by
@@ -155,9 +98,5 @@ func traceIDOf(ctx context.Context) string {
 	if id := logs.TraceID(ctx); id != "" {
 		return id
 	}
-	spanContext := oteltrace.SpanFromContext(ctx).SpanContext()
-	if spanContext.HasTraceID() {
-		return spanContext.TraceID().String()
-	}
-	return ""
+	return spanTraceID(ctx)
 }

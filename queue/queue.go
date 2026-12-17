@@ -19,9 +19,12 @@ import (
 type Queue struct {
 	driver Driver
 
-	mu    sync.RWMutex
-	jobs  map[string]definition
-	types map[reflect.Type]string
+	mu       sync.RWMutex
+	jobs     map[string]definition
+	types    map[reflect.Type]string
+	dispatch chain
+	handle   chain
+	trace    *traceConfig
 }
 
 // New creates a queue with an initial set of job prototypes.
@@ -90,37 +93,36 @@ func (q *Queue) DispatchWithID(ctx context.Context, id JobID, job Job) error {
 		return err
 	}
 
-	data, err := json.Marshal(job)
-	if err != nil {
-		return fmt.Errorf("queue: encode job %s: %w", def.name, err)
-	}
-	queueName := def.options.queueName()
-	info := Info{ID: id, Name: def.name, Queue: queueName, TraceID: traceIDOf(ctx)}
+	q.mu.RLock()
+	stack, trace := q.dispatch, q.trace
+	q.mu.RUnlock()
+	propagator, hooks := trace.resolve()
 
-	// The dispatch span wraps the encode and push, so its end callback sees
-	// the push error.
-	ctx, endSpan := startDispatchSpan(ctx, info)
-
-	// A new span may have created the trace, in which case the trace ID only
-	// exists on the returned context.
+	info := Info{ID: id, Name: def.name, Queue: def.options.queueName(), TraceID: traceIDOf(ctx)}
+	ctx, endSpan := startHook(ctx, info, hooks.Dispatch)
 	if info.TraceID == "" {
 		info.TraceID = traceIDOf(ctx)
 	}
-
-	p := newPayload(id, def.name, data, info.TraceID)
-	propagator, _ := tracing()
-	propagator.Inject(ctx, p.Headers)
-
-	encoded, err := p.encode()
-	if err == nil {
-		_, err = q.driver.Push(ctx, queueName, id, encoded, 0)
-	}
-	endSpan(err)
-	if err != nil {
+	ctx = context.WithValue(ctx, infoKey{}, info)
+	err = stack.run(ctx, func(ctx context.Context) error {
+		data, err := json.Marshal(job)
+		if err != nil {
+			return fmt.Errorf("queue: encode job %s: %w", def.name, err)
+		}
+		p := newPayload(id, def.name, data, info.TraceID)
+		propagator.Inject(ctx, p.Headers)
+		encoded, err := p.encode()
+		if err != nil {
+			return err
+		}
+		_, err = q.driver.Push(ctx, info.Queue, id, encoded, 0)
 		return err
+	})
+	endSpan(err)
+	if err == nil {
+		logs.L().CtxInfof(ctx, "queue: job dispatched name=%s id=%s queue=%s", def.name, id, info.Queue)
 	}
-	logs.L().CtxInfof(ctx, "queue: job dispatched name=%s id=%s queue=%s", def.name, id, queueName)
-	return nil
+	return err
 }
 
 // definitionOf resolves a job prototype through its registered type. An

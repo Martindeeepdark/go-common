@@ -199,8 +199,8 @@ func IsPermanent(err error) bool {
 	return errors.As(err, &pe)
 }
 
-// Info describes the job execution currently in progress. It is available
-// from [FromContext] inside Job.Handle and Failable.Failed.
+// Info identifies an operation in middleware and Job.Handle. Attempt is zero
+// during dispatch and starts at one on the worker.
 type Info struct {
 	ID      JobID
 	Name    string
@@ -211,8 +211,7 @@ type Info struct {
 
 type infoKey struct{}
 
-// FromContext returns the current job execution info. Outside a job handler
-// it returns the zero value.
+// FromContext returns operation metadata or its zero value when absent.
 func FromContext(ctx context.Context) Info {
 	if info, ok := ctx.Value(infoKey{}).(Info); ok {
 		return info
