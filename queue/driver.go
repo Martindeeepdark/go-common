@@ -55,4 +55,9 @@ type Reservation interface {
 	// Release returns the message to the queue after delay, used for retries.
 	// It returns false when the lease is gone.
 	Release(ctx context.Context, delay time.Duration) (bool, error)
+	// Doom marks the message as settle-only: it caps the attempt count at the
+	// given value, so every later reservation reports an exhausted budget and
+	// the worker runs the failure settlement instead of executing the job
+	// again. It returns false when the lease is gone.
+	Doom(ctx context.Context, attempts int) (bool, error)
 }

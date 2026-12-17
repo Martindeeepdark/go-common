@@ -3,13 +3,13 @@ package redisqueue
 import goredis "github.com/redis/go-redis/v9"
 
 // ownedGuard rejects a settlement call from a worker that no longer owns the
-// message: the attempt count recorded at reservation time no longer matches,
-// or the lease has already been recovered. KEYS[1] is the attempts hash and
-// KEYS[2] is the leases set; ARGV[1] is the job ID and ARGV[2] the attempt
-// count the caller reserved.
+// message: the lease token recorded at reservation time no longer matches, or
+// the lease has already been recovered. KEYS[1] is the owners hash and
+// KEYS[2] is the leases set; ARGV[1] is the job ID and ARGV[2] the lease
+// token the caller reserved with.
 const ownedGuard = `
-local attempts = redis.call('hget', KEYS[1], ARGV[1])
-if not attempts or attempts ~= ARGV[2] then return 0 end
+local owner = redis.call('hget', KEYS[1], ARGV[1])
+if not owner or owner ~= ARGV[2] then return 0 end
 if not redis.call('zscore', KEYS[2], ARGV[1]) then return 0 end
 `
 
@@ -31,13 +31,15 @@ return 1
 
 // takeScript reserves the oldest available message in one atomic step: it
 // migrates due delayed messages and recovers expired leases, pops the
-// available ID, increments its attempt count, writes the lease and registers
-// the reservation. Splitting these writes would allow a crash to leave a
-// message popped without a lease, which no worker would ever recover.
+// available ID, increments its attempt count, writes the lease, records the
+// reservation's lease token and registers the reservation. Splitting these
+// writes would allow a crash to leave a message popped without a lease, which
+// no worker would ever recover.
 //
-// KEYS: payloads, available, delayed, leases, attempts, reserved, notify.
-// ARGV: now (milliseconds), lease (milliseconds), poppedNotify (1 when BLPop
-// already consumed this queue's wake-up token).
+// KEYS: payloads, available, delayed, leases, attempts, reserved, notify,
+// owners. ARGV: now (milliseconds), lease (milliseconds), poppedNotify (1
+// when BLPop already consumed this queue's wake-up token), token (random
+// lease token of this reservation).
 var takeScript = goredis.NewScript(`
 local due = redis.call('zrangebyscore', KEYS[3], '-inf', ARGV[1], 'LIMIT', 0, 100)
 for _, id in ipairs(due) do
@@ -68,31 +70,42 @@ end
 
 local attempts = redis.call('hincrby', KEYS[5], id, 1)
 redis.call('zadd', KEYS[4], tonumber(ARGV[1]) + tonumber(ARGV[2]), id)
+redis.call('hset', KEYS[8], id, ARGV[4])
 redis.call('lpush', KEYS[6], id)
 return {id, payload, tostring(attempts)}
 `)
 
-// renewScript extends the lease of the current owner. KEYS: attempts, leases.
-// ARGV: id, attempts, expiry (milliseconds).
+// renewScript extends the lease of the current owner. KEYS: owners, leases.
+// ARGV: id, token, expiry (milliseconds).
 var renewScript = goredis.NewScript(ownedGuard + `
 redis.call('zadd', KEYS[2], ARGV[3], ARGV[1])
 return 1
 `)
 
-// deleteScript acknowledges the message. KEYS: attempts, leases, payloads,
-// reserved. ARGV: id, attempts.
+// deleteScript acknowledges the message. KEYS: owners, leases, payloads,
+// attempts, reserved. ARGV: id, token.
 var deleteScript = goredis.NewScript(ownedGuard + `
 redis.call('hdel', KEYS[3], ARGV[1])
+redis.call('hdel', KEYS[4], ARGV[1])
 redis.call('hdel', KEYS[1], ARGV[1])
 redis.call('zrem', KEYS[2], ARGV[1])
-redis.call('lrem', KEYS[4], 1, ARGV[1])
+redis.call('lrem', KEYS[5], 1, ARGV[1])
+return 1
+`)
+
+// doomScript marks the message as settle-only: it caps the attempt count at
+// the given value, so every later reservation reports an exhausted budget and
+// the worker runs the failure settlement instead of executing the job again.
+// KEYS: owners, leases, attempts. ARGV: id, token, attempts.
+var doomScript = goredis.NewScript(ownedGuard + `
+redis.call('hset', KEYS[3], ARGV[1], ARGV[3])
 return 1
 `)
 
 // releaseScript returns the message to the delayed set or, when the ready
 // time is not in the future, straight to the available list and wakes one
-// waiter. KEYS: attempts, leases, payloads, reserved, available, delayed,
-// notify. ARGV: id, attempts, readyAt (milliseconds, 0 for immediate).
+// waiter. KEYS: owners, leases, payloads, reserved, available, delayed,
+// notify. ARGV: id, token, readyAt (milliseconds, 0 for immediate).
 var releaseScript = goredis.NewScript(ownedGuard + `
 if redis.call('hexists', KEYS[3], ARGV[1]) == 0 then return 0 end
 redis.call('zrem', KEYS[2], ARGV[1])
@@ -108,7 +121,7 @@ return 1
 
 // clearScript deletes every key of one queue and returns the number of
 // messages removed. KEYS: payloads, available, delayed, reserved, leases,
-// attempts, notify.
+// attempts, owners, notify.
 var clearScript = goredis.NewScript(`
 local count = redis.call('hlen', KEYS[1])
 redis.call('del', unpack(KEYS))
