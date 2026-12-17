@@ -20,6 +20,42 @@ Register job prototypes as struct values. The name comes from `JobName()` or fro
 
 `Dispatch` generates a UUID v7. `DispatchWithID` uses a caller-chosen ID and is idempotent: an ID already in the queue succeeds without a second message. Use the business record reference, for example `invoice:42`, when a record must produce one job. A message already executed and acknowledged can be dispatched again under the same ID.
 
+## Middleware
+
+Register middleware once at startup on each queue instance. When producers and workers run in separate processes, configure each process independently. Jobs keep their existing `Handle` signature.
+
+```go
+q.Use(queue.Observe(func(ctx context.Context, info queue.Info, elapsed time.Duration, err error) {
+    slog.InfoContext(ctx, "queue operation", "name", info.Name, "attempt", info.Attempt,
+        "elapsed", elapsed, "err", err)
+}))
+q.UseDispatch(func(ctx context.Context, next queue.Next) error {
+    if err := ctx.Err(); err != nil {
+        return err
+    }
+    return next(ctx)
+})
+q.UseHandle(func(ctx context.Context, next queue.Next) error {
+    info := queue.FromContext(ctx)
+    slog.DebugContext(ctx, "starting job", "id", info.ID)
+    return next(ctx)
+})
+```
+
+The first registered middleware runs outermost. In this example the observer sees dispatch rejections and the worker's execution result. Registering middleware while a job runs affects future operations only. Middleware may run concurrently across producers and workers.
+
+| Registration | Scope | Metadata |
+| --- | --- | --- |
+| `q.Use` | Both chains | `queue.FromContext(ctx)` |
+| `q.UseDispatch` | After ID and type validation, around encoding and push | Attempt 0 |
+| `q.UseHandle` | Each decoded execution attempt, including retries | Attempt 1 and up |
+
+Call `next(ctx)` synchronously once. You can pass a derived context. Only the configured propagator transfers trace headers across processes. Returning an error before calling next prevents the push or execution. A consumer rejection follows the normal retry policy, including `queue.Fail(err)` for permanent failures. Returning nil without calling next yields `queue.ErrSkipped`.
+
+Once next returns, the downstream result determines delivery and retry decisions. Calling next again returns the cached result. A panic before next becomes a `PanicError`. A panic after next is logged and preserves the result. Observers see handler panics and the job deadline as errors. They measure individual attempts, excluding acknowledgement, failure settlement, and subsequent redeliveries. Keep callbacks short.
+
+Run the [producer and worker example](example_middleware_test.go) with `go test ./queue -run '^ExampleQueue_Use$' -v`. It uses an in-memory Redis server.
+
 ## Execution
 
 - Return nil on success, an error to retry, `queue.Fail(err)` for a permanent failure. Panics are caught and retried as `PanicError`.
@@ -35,6 +71,10 @@ The reservation lease is 60 seconds and is renewed every 15 seconds while the jo
 ## Tracing
 
 Dispatch starts a `queue.dispatch` producer span, injects a W3C traceparent into the payload and creates a `queue.process` consumer span when the job runs, so both spans share one trace. `SetTracing` replaces the propagator and span hooks: a nil propagator disables cross-process propagation, a zero `Hooks` disables spans. The payload trace ID is also set with `logs.WithTraceID`, so job logs keep the producer's trace.
+
+Use `q.SetTracing(nil, queue.Hooks{})` on one queue to disable span creation and header propagation there. Other queues still use the process defaults. A log correlation ID may still travel in the payload. With the default build, spans surround the middleware chain. The queue does not register an exporter.
+
+Build with `-tags=nootel` to exclude the built-in OpenTelemetry implementation from `queue` and `queue/redisqueue`. Custom hooks and log IDs remain available. This tag does not remove imports in unrelated packages.
 
 ## Redis layout
 

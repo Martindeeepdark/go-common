@@ -209,7 +209,10 @@ func (w *Worker) execute(ctx context.Context, def definition, p *payload, reserv
 
 	// Restore the producer's trace context (for example W3C traceparent), so
 	// spans created below become its children.
-	propagator, _ := tracing()
+	w.queue.mu.RLock()
+	stack, trace := w.queue.handle, w.queue.trace
+	w.queue.mu.RUnlock()
+	propagator, hooks := trace.resolve()
 	if len(p.Headers) > 0 {
 		ctx = propagator.Extract(ctx, p.Headers)
 	}
@@ -225,7 +228,7 @@ func (w *Worker) execute(ctx context.Context, def definition, p *payload, reserv
 		Attempt: reserved.Attempts(),
 		TraceID: traceID,
 	}
-	ctx, endSpan := startHandleSpan(ctx, info)
+	ctx, endSpan := startHook(ctx, info, hooks.Handle)
 	defer func() { endSpan(err) }()
 
 	// The execution context ignores the worker's cancellation and lives
@@ -246,22 +249,28 @@ func (w *Worker) execute(ctx context.Context, def definition, p *payload, reserv
 		w.heartbeat(jobCtx, reserved, cancel, &lostLease)
 	}()
 
-	err = callHandle(job, jobCtx)
-	// The cause must be read before cancel: after cancellation the cause is
-	// always context.Canceled and would hide the job's own error, including
-	// the permanent failure mark.
-	ctxCause := context.Cause(jobCtx)
+	// Keep renewing during middleware post-processing. An observer sees
+	// the result of the attempt, while settlement still checks ownership
+	// after the entire chain has returned.
+	err = stack.run(jobCtx, func(ctx context.Context) error {
+		var result error
+		if jobCtx.Err() == nil && ctx.Err() == nil {
+			result = callHandle(job, ctx)
+		} else {
+			result = ctx.Err()
+		}
+		if lostLease.Load() {
+			return &LeaseLostError{ID: p.ID}
+		}
+		if cause := context.Cause(jobCtx); cause != nil {
+			return cause
+		}
+		return result
+	})
 	cancel()
 	<-heartbeatDone
-
 	if lostLease.Load() {
 		return &LeaseLostError{ID: p.ID}
-	}
-	if ctxCause != nil && !errors.Is(ctxCause, context.Canceled) {
-		// The execution was interrupted by the timeout. Report the timeout
-		// cause so failures stay easy to classify — also when Handle already
-		// returned nil, otherwise a timed-out job looks successful.
-		return ctxCause
 	}
 	return err
 }

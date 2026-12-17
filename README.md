@@ -12,7 +12,7 @@
 - ✅ **缓存抽象** (cache) - 统一的缓存接口（简单缓存、Hash、List、Set、有序集合）
 - ✅ **配置管理** (config) - YAML 配置文件加载
 - ✅ **任务组** (taskgroup) - Goroutine 管理和错误处理
-- ✅ **异步队列** (queue) - 带租约、重试、失败结算与链路追踪的异步任务队列（Redis 驱动）
+- ✅ **异步队列** (queue) - 支持派发和消费中间件、租约、重试、失败结算与链路追踪的任务队列（Redis 驱动）
 - ✅ **语言工具** (lang) - 丰富的类型转换、切片、Map 等工具函数
 - ✅ **Mock 支持** - 集成 gomock 用于单元测试
 
@@ -170,22 +170,31 @@ producer.Send(ctx, []byte("message"))
 
 ### 异步队列 (queue)
 
+在生产者和 Worker 的启动代码里分别注册中间件。业务只调用 `Dispatch` 并实现 `Handle`。
+
 ```go
-import (
-    "common/queue"
-    "common/queue/redisqueue"
-)
-
-// 生产者进程
-q, _ := queue.New(redisqueue.New(rdb, "app:prod"), InvoiceJob{})
+q, err := queue.New(redisqueue.New(rdb, "app:prod"), InvoiceJob{})
+if err != nil {
+    return err
+}
+q.Use(queue.Observe(func(ctx context.Context, job queue.Info, elapsed time.Duration, err error) {
+    slog.InfoContext(ctx, "queue operation", "job", job.Name, "attempt", job.Attempt,
+        "elapsed", elapsed, "err", err)
+}))
 queue.SetDefault(q)
-id, err := q.Dispatch(ctx, InvoiceJob{InvoiceID: 42})
+```
 
-// worker 进程
+```go
+// 业务派发
+id, err := queue.Dispatch(ctx, InvoiceJob{InvoiceID: 42})
+
+// Worker 进程
 err = q.Worker("default").WithConcurrency(4).Run(ctx)
 ```
 
-投递、领取、续租、重试与失败结算的细节见 [queue/README.md](queue/README.md)。
+`Use` 同时作用于派发和消费，`UseDispatch` 只拦截派发，`UseHandle` 包裹每次执行。先注册的中间件先进入、后退出。派发时 `Attempt` 为 0，消费从 1 开始。
+
+[可运行示例](queue/example_middleware_test.go) · [中间件执行顺序和错误处理](queue/README.md#middleware)
 
 ### 语言工具 (lang)
 
