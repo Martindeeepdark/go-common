@@ -36,7 +36,7 @@ package nsq
 import (
 	"context"
 	"github.com/nsqio/go-nsq"
-	"common/eventbus"
+	"github.com/Martindeeepdark/go-common/eventbus"
 )
 
 type producerImpl struct {
@@ -98,7 +98,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/nsqio/go-nsq"
-	"common/eventbus"
+	"github.com/Martindeeepdark/go-common/eventbus"
 )
 
 type producerImpl struct {
@@ -140,7 +140,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/nsqio/go-nsq"
-	"common/eventbus"
+	"github.com/Martindeeepdark/go-common/eventbus"
 )
 
 func RegisterConsumer(nameServer, topic, group string, handler eventbus.ConsumerHandler, opts ...eventbus.ConsumerOpt) error {
@@ -181,8 +181,8 @@ func (h *messageHandler) HandleMessage(m *nsq.Message) error {
 
 ```go
 import (
-    "common/eventbus"
-    "common/eventbus/impl"
+    "github.com/Martindeeepdark/go-common/eventbus"
+    "github.com/Martindeeepdark/go-common/eventbus/impl"
     "context"
 )
 
@@ -206,8 +206,8 @@ err = producer.BatchSend(context.Background(), messages, eventbus.WithShardingKe
 
 ```go
 import (
-    "common/eventbus"
-    "common/eventbus/impl"
+    "github.com/Martindeeepdark/go-common/eventbus"
+    "github.com/Martindeeepdark/go-common/eventbus/impl"
 )
 
 type MyHandler struct{}

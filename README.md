@@ -14,7 +14,7 @@
 - ✅ **任务组** (taskgroup) - Goroutine 管理和错误处理
 - ✅ **异步队列** (queue) - 支持派发和消费中间件、租约、重试、失败结算与链路追踪的任务队列（Redis 驱动）
 - ✅ **语言工具** (lang) - 丰富的类型转换、切片、Map 等工具函数
-- ✅ **Mock 支持** - 集成 gomock 用于单元测试
+- ✅ **测试支持** - 使用 testify 与 miniredis 编写单元测试
 
 ## 🎯 设计理念
 
@@ -34,7 +34,7 @@
 ## 📦 安装
 
 ```bash
-go get common
+go get github.com/Martindeeepdark/go-common
 ```
 
 ## 🚀 快速开始
@@ -42,7 +42,7 @@ go get common
 ### 错误处理 (errorx)
 
 ```go
-import "common/errorx"
+import "github.com/Martindeeepdark/go-common/errorx"
 
 errorx.Register(1001, "用户不存在")
 err := errorx.New(1001, errorx.KV("user_id", "123"))
@@ -51,7 +51,7 @@ err := errorx.New(1001, errorx.KV("user_id", "123"))
 ### 日志系统 (logs)
 
 ```go
-import "common/logs"
+import "github.com/Martindeeepdark/go-common/logs"
 
 logs.Init(logs.LevelInfo, logs.WithDevelopment())
 logs.Info("Server started")
@@ -63,7 +63,7 @@ logs.CtxInfof(ctx, "Processing request")
 #### SQL 构建器
 
 ```go
-import "common/database/sql"
+import "github.com/Martindeeepdark/go-common/database/sql"
 
 builder := sql.New().
     Select("id", "name", "email").
@@ -80,7 +80,7 @@ query, args := builder.Build()
 #### 分页工具
 
 ```go
-import "common/database/sql"
+import "github.com/Martindeeepdark/go-common/database/sql"
 
 pager := sql.NewPager(1, 20) // 第1页，每页20条
 pager.SetTotal(100)          // 总共100条记录
@@ -95,7 +95,7 @@ hasPrev := pager.HasPrev()   // false
 #### 事务管理
 
 ```go
-import "common/database/sql"
+import "github.com/Martindeeepdark/go-common/database/sql"
 
 // 自动事务管理
 err := sql.TxManager.ExecuteInTx(ctx, db, func(ctx context.Context) error {
@@ -113,7 +113,7 @@ tx.Exec(ctx, "UPDATE users SET name = ?", "John")
 ### 缓存接口 (cache)
 
 ```go
-import "common/cache/defs"
+import "github.com/Martindeeepdark/go-common/cache/defs"
 
 // 脚手架实现这个接口
 type MyCache struct{}
@@ -144,7 +144,7 @@ func (c *MyCache) Set(ctx context.Context, key string, value any, ttl time.Durat
 #### 本地事件总线
 
 ```go
-import "common/eventbus"
+import "github.com/Martindeeepdark/go-common/eventbus"
 
 bus := eventbus.NewEventBus()
 bus.Subscribe("user.created", func(userID string) {
@@ -157,8 +157,8 @@ bus.Publish("user.created", "123")
 
 ```go
 import (
-    "common/eventbus"
-    "common/eventbus/impl"
+    "github.com/Martindeeepdark/go-common/eventbus"
+    "github.com/Martindeeepdark/go-common/eventbus/impl"
 )
 
 consumerSvc := impl.NewConsumerService()
@@ -200,9 +200,9 @@ err = q.Worker("default").WithConcurrency(4).Run(ctx)
 
 ```go
 import (
-    "common/lang/ptr"
-    "common/lang/slices"
-    "common/lang/conv"
+    "github.com/Martindeeepdark/go-common/lang/ptr"
+    "github.com/Martindeeepdark/go-common/lang/slices"
+    "github.com/Martindeeepdark/go-common/lang/conv"
 )
 
 p := ptr.ToPtr("hello")
@@ -279,17 +279,21 @@ common/
 
 ## 📝 依赖
 
-- Go 1.25+
-- go.uber.org/mock v0.4.0
-- go.uber.org/zap v1.27.0
-- gopkg.in/yaml.v3 v3.0.1
+- Go 1.24+
+- go.uber.org/zap、gopkg.in/yaml.v3
+- github.com/redis/go-redis/v9、github.com/allegro/bigcache/v3、github.com/google/uuid、github.com/sony/sonyflake
+- github.com/danielgtaylor/huma/v2
+- go.opentelemetry.io/otel
+- 单元测试使用 github.com/stretchr/testify 与 github.com/alicebob/miniredis/v2
+
+完整列表与版本以 [go.mod](go.mod) 为准。
 
 ## 🎯 使用原则
 
 1. **框架无关** - Common 包不依赖任何 Web 框架
 2. **接口优先** - 定义接口，由脚手架实现
 3. **通用工具** - 提供可在任何项目中使用的工具
-4. **易于测试** - 集成 gomock，方便单元测试
+4. **易于测试** - 接口驱动，可配合 testify、miniredis 编写单元测试
 
 ## 🔄 脚手架集成
 
