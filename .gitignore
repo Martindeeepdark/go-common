@@ -1,1 +1,5 @@
 .idea
+
+# 测试覆盖率产物
+coverage.out
+coverage.html
