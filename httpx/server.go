@@ -75,9 +75,24 @@ func New(cfg Config) *Server {
 	return s
 }
 
-// Register 注册一个类型安全的接口，框架自动完成请求校验与 OpenAPI 3.1 建模。
+// Register 注册一个类型安全的接口，自动校验请求、生成 OpenAPI 并通过 FromError 处理业务错误。
 func Register[I, O any](s *Server, op huma.Operation, handler func(context.Context, *I) (*O, error)) {
-	huma.Register(s.api, op, handler)
+	// Huma populates the response map during registration. Extend only its
+	// inferred contract, leaving explicitly supplied response schemas alone.
+	inferred := op.Responses == nil
+	if inferred {
+		op.Responses = map[string]*huma.Response{}
+	}
+	huma.Register(s.api, op, func(ctx context.Context, input *I) (*O, error) {
+		output, err := handler(ctx, input)
+		if err != nil {
+			return nil, FromError(err)
+		}
+		return output, nil
+	})
+	if inferred && !op.Hidden {
+		describeBusinessErrors(op.Responses)
+	}
 }
 
 // API 返回底层 Huma API 实例。

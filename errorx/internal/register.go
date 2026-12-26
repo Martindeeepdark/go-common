@@ -1,13 +1,16 @@
 package internal
 
+import "sync"
+
 const (
 	DefaultErrorMsg          = "Service Internal Error"
 	DefaultIsAffectStability = true
 )
 
 var (
+	registryMu               sync.RWMutex
 	ServiceInternalErrorCode int32 = 1
-	CodeDefinitions                = make(map[int32]*CodeDefinition)
+	codeDefinitions                = make(map[int32]CodeDefinition)
 )
 
 type CodeDefinition struct {
@@ -36,10 +39,16 @@ func Register(code int32, msg string, opts ...RegisterOption) {
 		opt(definition)
 	}
 
-	CodeDefinitions[code] = definition
+	// Run user options outside the lock. Publish a snapshot, so replacing a
+	// registration cannot change errors that have already been returned.
+	registryMu.Lock()
+	codeDefinitions[code] = *definition
+	registryMu.Unlock()
 }
 
 // SetDefaultErrorCode sets the default error code for internal errors
 func SetDefaultErrorCode(code int32) {
+	registryMu.Lock()
 	ServiceInternalErrorCode = code
+	registryMu.Unlock()
 }
