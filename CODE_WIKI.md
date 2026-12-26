@@ -94,7 +94,7 @@ common/
 - `ErrorWithoutStack(err)`：去掉 `stack=` 之后的内容，便于对外输出（[error.go](file:///workspace/errorx/error.go#L65-L76)）
 
 **实现要点（common/errorx/internal）**
-- 错误码注册表：`CodeDefinitions`（[register.go](file:///workspace/errorx/internal/register.go#L8-L11)）
+- [错误码注册表](errorx/internal/register.go)用读写锁保护定义快照。覆盖登记不改变已经创建的错误。
 - `withStatus` 实现了 `error`，并支持 `errors.Is/As/Unwrap`（[status.go](file:///workspace/errorx/internal/status.go#L24-L97)）
 - 堆栈采集：`runtime.Stack`（[stack.go](file:///workspace/errorx/internal/stack.go#L12-L36)）
 - `WrapByCode` 会检测被包装 error 是否已有 `StackTrace()`，避免重复采集（[status.go](file:///workspace/errorx/internal/status.go#L159-L167)）

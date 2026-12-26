@@ -174,7 +174,9 @@ func Wrapf(err error, format string, args ...any) error {
 }
 
 func getStatusByCode(code int32) *statusError {
-	codeDefinition, ok := CodeDefinitions[code]
+	registryMu.RLock()
+	codeDefinition, ok := codeDefinitions[code]
+	registryMu.RUnlock()
 	if ok {
 		// predefined err code
 		return &statusError{
