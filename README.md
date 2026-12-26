@@ -67,6 +67,8 @@ err := errorx.New(1001002)
 | 旧版 400–599 数字状态码 | 保留 HTTP 状态，5xx 隐藏详情 |
 | 旧版 40000–49999 且未显式标记为公开 | 400，通用提示 |
 
+默认生成的 OpenAPI 使用 `anyOf` 描述 HTTP 200 的成功数据和业务错误，保留 Huma 的 `application/problem+json`。如果自行设置了 `huma.Operation.Responses`，请在项目内维护这两种响应的契约。
+
 通过 Huma 直接构造的 4xx 响应仍由调用方决定公开内容。5xx 的原始错误、堆栈和附加字段不会进入响应。未匹配的路由仍由 ServeMux 处理。直接使用 `huma.Register` 时可在返回服务错误前调用 `httpx.FromError(err)`。这些规则仅适用于处理函数返回的错误，成功响应和框架参数校验沿用 Huma 配置。
 
 ### 日志系统 (logs)

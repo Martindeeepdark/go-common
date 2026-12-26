@@ -100,3 +100,25 @@ func TestPublicCodeAndRouteMiss(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	require.Equal(t, "404 page not found\n", rec.Body.String())
 }
+
+func TestBusinessErrorOpenAPI(t *testing.T) {
+	srv := New(Config{})
+	handle := func(context.Context, *struct{}) (*pingOutput, error) { return nil, localError{} }
+	Register(srv, huma.Operation{OperationID: "query", Method: "POST", Path: "/query"}, handle)
+	responses := srv.API().OpenAPI().Paths["/query"].Post.Responses
+	choices := responses["200"].Content["application/json"].Schema.AnyOf
+	require.Len(t, choices, 2)
+	require.NotEmpty(t, choices[0].Ref)
+	require.Equal(t, "null", choices[1].Properties["data"].Type)
+	require.NotNil(t, responses["default"].Content["application/problem+json"])
+	require.Same(t, choices[1], responses["default"].Content["application/json"].Schema)
+
+	custom := &huma.Schema{Type: "string"}
+	Register(srv, huma.Operation{OperationID: "custom", Method: "POST", Path: "/custom", Responses: map[string]*huma.Response{
+		"200": {Content: map[string]*huma.MediaType{"application/json": {Schema: custom}}},
+	}}, handle)
+	require.Same(t, custom, srv.API().OpenAPI().Paths["/custom"].Post.Responses["200"].Content["application/json"].Schema)
+	b, err := srv.OpenAPIJSON()
+	require.NoError(t, err)
+	require.Contains(t, string(b), `"anyOf"`)
+}

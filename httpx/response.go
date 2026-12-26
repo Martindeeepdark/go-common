@@ -3,6 +3,7 @@ package httpx
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -112,4 +113,36 @@ func fromCode(err codedError) error {
 		message = err.Msg()
 	}
 	return &businessError{Code: code, Message: message, status: status}
+}
+
+// A service can return a public business failure alongside a normal JSON
+// result. Keep Huma's original success schema and problem+json error model.
+func describeBusinessErrors(responses map[string]*huma.Response) {
+	const jsonType = "application/json"
+	one := float64(1)
+	failure := &huma.Schema{
+		Type:     "object",
+		Required: []string{"code", "message", "data"},
+		Properties: map[string]*huma.Schema{
+			"code":    {Type: "integer", Minimum: &one},
+			"message": {Type: "string"},
+			"data":    {Type: "null"},
+		},
+	}
+	if responses["200"] == nil {
+		responses["200"] = &huma.Response{
+			Description: "Business error",
+			Content:     map[string]*huma.MediaType{jsonType: {Schema: failure}},
+		}
+	} else if media := responses["200"].Content[jsonType]; media != nil && media.Schema != nil {
+		media.Schema = &huma.Schema{AnyOf: []*huma.Schema{media.Schema, failure}}
+	}
+	for status, resp := range responses {
+		if resp == nil || (status != "default" && !strings.HasPrefix(status, "4") && !strings.HasPrefix(status, "5")) {
+			continue
+		}
+		if resp.Content["application/problem+json"] != nil && resp.Content[jsonType] == nil {
+			resp.Content[jsonType] = &huma.MediaType{Schema: failure}
+		}
+	}
 }
