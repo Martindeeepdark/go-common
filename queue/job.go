@@ -114,8 +114,8 @@ type Job interface {
 }
 
 // Failable is an optional interface. When a job's final attempt fails, the
-// worker calls Failed once so the job can settle its business record as
-// failed. The job is dropped from the queue only after Failed returns nil.
+// worker calls Failed so the job can settle its business record as
+// failed. Failed must be idempotent. The worker may retry it until it returns nil.
 type Failable interface {
 	Failed(ctx context.Context, err error) error
 }
@@ -199,8 +199,9 @@ func IsPermanent(err error) bool {
 	return errors.As(err, &pe)
 }
 
-// Info identifies an operation in middleware and Job.Handle. Attempt is zero
-// during dispatch and starts at one on the worker.
+// Info identifies an operation in middleware, Job.Handle and Failable.Failed.
+// Attempt starts at one for execution. It is zero at dispatch and on
+// settlement-only deliveries (including expiration before execution).
 type Info struct {
 	ID      JobID
 	Name    string

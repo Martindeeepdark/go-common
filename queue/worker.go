@@ -181,6 +181,16 @@ func (w *Worker) process(ctx context.Context, reserved Reservation) {
 	// redeliver it shortly; the next reservation is over the attempt budget
 	// and enters the settlement again until the failed state is written.
 	if def.hasFailed {
+		// A delivery used solely for settlement has no Handle attempt.
+		// Its reservation counter can include the synthetic Doom value.
+		info := Info{ID: p.ID, Name: def.name, Queue: reserved.Queue(), TraceID: p.TraceID}
+		if !expired {
+			info.Attempt = attempts
+		}
+		if info.TraceID != "" {
+			ctx = logs.WithTraceID(ctx, info.TraceID)
+		}
+		ctx = context.WithValue(ctx, infoKey{}, info)
 		if err := w.failed(ctx, def, p, runErr); err != nil {
 			sctx, cancel := settleCtx()
 			ok, rerr := reserved.Release(sctx, settleRetryDelay)
