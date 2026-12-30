@@ -44,9 +44,32 @@ go get github.com/Martindeeepdark/go-common
 ```go
 import "github.com/Martindeeepdark/go-common/errorx"
 
-errorx.Register(1001, "用户不存在")
-err := errorx.New(1001, errorx.KV("user_id", "123"))
+errorx.Register(1001002, "用户已禁用", errorx.WithAffectStability(false))
+err := errorx.New(1001002)
 ```
+
+### HTTP 错误响应 (httpx)
+
+使用 `httpx.Register` 注册的处理函数可以直接返回 `nil, err`。即使通过 `fmt.Errorf("disable: %w", err)` 包装，上面的错误也会返回 HTTP 200 和以下 JSON。
+
+```json
+{"code":1001002,"message":"用户已禁用","data":null}
+```
+
+仅对可公开的业务提示使用 `WithAffectStability(false)`。消息中替换的 `KV` 参数也会发送给客户端。生成自 go-start 的本地业务错误同样适用。注册表支持并发读写，重新注册只影响之后创建的错误。
+
+| 处理函数返回值 | HTTP 响应 |
+| --- | --- |
+| 普通错误、未登记的普通业务码、影响稳定性的普通业务错误 | 500，通用提示 |
+| 公开的业务错误 | 200，保留业务码和公开消息 |
+| 保留码 10002、10003、10004、10008 | 401、403、429、405 |
+| 保留码 20001、20002、20003 | 500、503、501，固定提示 |
+| 旧版 400–599 数字状态码 | 保留 HTTP 状态，5xx 隐藏详情 |
+| 旧版 40000–49999 且未显式标记为公开 | 400，通用提示 |
+
+默认生成的 OpenAPI 使用 `anyOf` 描述 HTTP 200 的成功数据和业务错误，保留 Huma 的 `application/problem+json`。如果自行设置了 `huma.Operation.Responses`，请在项目内维护这两种响应的契约。
+
+通过 Huma 直接构造的 4xx 响应仍由调用方决定公开内容。5xx 的原始错误、堆栈和附加字段不会进入响应。未匹配的路由仍由 ServeMux 处理。直接使用 `huma.Register` 时可在返回服务错误前调用 `httpx.FromError(err)`。这些规则仅适用于处理函数返回的错误，成功响应和框架参数校验沿用 Huma 配置。
 
 ### 日志系统 (logs)
 

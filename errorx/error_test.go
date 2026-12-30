@@ -2,6 +2,7 @@ package errorx
 
 import (
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -219,4 +220,34 @@ func TestSetDefaultErrorCode(t *testing.T) {
 		err := New(70001)
 		assert.Error(t, err)
 	})
+}
+
+func TestConcurrentCodeRegistration(t *testing.T) {
+	const code = 1001004
+	Register(code, "private")
+	original := New(code)
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 32 {
+				if i%2 == 0 {
+					Register(code, "public", WithAffectStability(false))
+				} else {
+					Register(code, "private")
+				}
+				var status StatusError
+				if !errors.As(New(code), &status) || (status.Msg() == "private") != status.IsAffectStability() {
+					t.Error("message and visibility came from different registrations")
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	var status StatusError
+	if !errors.As(original, &status) || status.Msg() != "private" || !status.IsAffectStability() {
+		t.Fatal("re-registration changed a previous error")
+	}
 }
