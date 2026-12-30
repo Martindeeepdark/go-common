@@ -20,6 +20,29 @@ Register job prototypes as struct values. The name comes from `JobName()` or fro
 
 `Dispatch` generates a UUID v7. `DispatchWithID` uses a caller-chosen ID and is idempotent: an ID already in the queue succeeds without a second message. Use the business record reference, for example `invoice:42`, when a record must produce one job. A message already executed and acknowledged can be dispatched again under the same ID.
 
+## Single-process development
+
+For a small local service, share one in-memory driver between dispatchers and
+workers. The same Worker handles timeouts, retries and failure settlement.
+
+```go
+// import "github.com/Martindeeepdark/go-common/queue/memoryqueue"
+q, err := queue.New(memoryqueue.New(), InvoiceJob{})
+if err != nil {
+    return err
+}
+if err := q.DispatchWithID(ctx, "invoice:42", InvoiceJob{InvoiceID: 42}); err != nil {
+    return err
+}
+return q.Worker("invoices", "default").Run(ctx)
+```
+
+The driver scans the requested queues for the next visible message. It copies
+payloads, deduplicates by queue and ID, and recovers expired leases on reserve.
+Each instance is isolated. Stopping the process loses the entire queue,
+including retry counts and delayed messages. Use Redis for durable handoff
+between processes. Keep recoverable business state in your own store.
+
 ## Middleware
 
 Register middleware once at startup on each queue instance. When producers and workers run in separate processes, configure each process independently. Jobs keep their existing `Handle` signature.
@@ -64,7 +87,7 @@ Run the [producer and worker example](example_middleware_test.go) with `go test 
 - `Timeout` is enforced by the worker: a Handle that swallows the deadline and returns nil still counts as a failed execution.
 - `Failed(ctx, err)` on the job runs at the final failure, whether from exhausted retries, a permanent error or an expired window. The message is acknowledged only after `Failed` returns nil. Before the settlement runs, the message is marked settle-only, so a settlement that errors or a process that crashes mid-settlement leads to a redelivery that settles again without executing Handle; the business write must still be idempotent.
 - A payload that cannot be decoded and a job name that is not registered are logged and dropped: they can never succeed.
-- Use `queue.FromContext(ctx)` inside `Handle` for the job ID, name, queue, attempt and trace ID.
+- Use `queue.FromContext(ctx)` inside `Handle` and `Failed` for the job ID, name, queue, attempt and trace ID. A failure immediately following execution carries its attempt number. When the job expires before execution or only the failure write is retried, Attempt is zero. The failure callback receives a fresh timeout even when the execution context expired.
 
 The reservation lease is 60 seconds and is renewed every 15 seconds while the job runs. A crashed worker's message is recovered at lease expiry and costs one attempt. An execution that loses its lease stops at the next heartbeat and settles nothing: the new owner decides the outcome. Concurrency runs slots inside one process; keep heavy jobs at 1 and scale out with more worker processes.
 
